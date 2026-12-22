@@ -42,7 +42,7 @@ Gli allarmi di ogni macchina sono raccolti in catene. Il primo è la **causa**, 
 - La catena finisce quando la macchina riparte e i suoi allarmi sono rientrati. Un preavviso rimasto acceso mentre la macchina lavora non si prende i guasti che arrivano più tardi.
 - Se la causa è un preavviso senza fermo e una conseguenza ferma la macchina, il fermo è attribuito alla causa. La durata della causa arriva fino alla fine dell'ultima conseguenza con fermo.
 - Tutta la catena appartiene al turno della causa.
-- Allarmi trovati attivi nella stessa lettura hanno lo stesso orario: l'ordine è quello in cui li fornisce il PLC, vedi [Comunicazione](COMUNICAZIONE.md#limiti).
+- Allarmi trovati attivi nella stessa lettura hanno lo stesso orario: l'ordine è quello in cui li fornisce il PLC, vedi [Comunicazione](COMUNICAZIONE.md#mappare-le-variabili-dal-programma).
 - Gli allarmi registrati prima della versione 1.2 restano tutti cause.
 
 ### Indicatori

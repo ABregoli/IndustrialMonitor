@@ -90,7 +90,7 @@ flowchart TD
 
 ### Database
 
-Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTargets`, `ProductionRecords`, `OEERecords`, `MachineStates`, `AlarmEvents`. Le migrazioni in `database/migrations` sono incorporate nell'eseguibile e applicate in transazione. `OEERecords` è l'aggregato orario usato per i periodi oltre 3 giorni.
+Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTargets`, `ProductionRecords`, `OEERecords`, `MachineStates`, `AlarmEvents`. Le migrazioni in `database/migrations` sono incorporate nell'eseguibile e applicate in transazione. In `AlarmEvents` le colonne `cause_id` e `sequence` legano ogni conseguenza alla sua causa. La disposizione della Dashboard è nella colonna `dashboard` degli utenti. `OEERecords` è l'aggregato orario usato per i periodi oltre 3 giorni.
 
 ## 3. Librerie
 

@@ -181,6 +181,7 @@ class Label : public Fl_Widget {
 public:
     explicit Label(std::string text = {}, bool strong = false) : Fl_Widget(0, 0, 10, 10), text_(std::move(text)), strong_(strong) {}
     void set(std::string s) { if (s != text_) { text_ = std::move(s); redraw(); } }
+    void setBackground(Fl_Color c) { background_ = c; }  // fuori dalle schede
 
 protected:
     void draw() override;
@@ -188,6 +189,7 @@ protected:
 private:
     std::string text_;
     bool strong_;
+    std::optional<Fl_Color> background_;
 };
 
 struct TableColumn { std::string title; double weight = 1; bool right = false; bool sortable = false; };

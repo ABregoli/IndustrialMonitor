@@ -21,6 +21,8 @@ struct UiContext {
     std::function<void(const std::string& message, bool error)> notify;
     std::function<void(const std::string& reason)> logout;
     UserService* users = nullptr;  // nullo: accesso con chiave locale, utenti non modificabili
+    DashboardStore* dashboards = nullptr;
+    std::function<void()> refresh;  // riporta gli ultimi dati nella pagina visibile
     User user;                     // chi sta usando il programma
 };
 

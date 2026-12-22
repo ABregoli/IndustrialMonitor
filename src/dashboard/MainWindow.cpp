@@ -39,7 +39,7 @@ MainWindow::MainWindow(PlantService& app, UserService* users, int w, int h)
       filters_([this](int machine) { const auto c = app_.config(); const auto* m = c->machine(machine); return m ? m->lineId : 0; }),
       charts_(filters_),
       context_{app, filters_, charts_, [this](ui::PageId id) { navigate(id); }, [this](const std::string& m, bool e) { statusBar_->setMessage(m, e); },
-               [this](const std::string& reason) { logout(reason); }, users, {}} {
+               [this](const std::string& reason) { logout(reason); }, users, nullptr, [this] { updateVisiblePage(); }, {}} {
     color(Theme::get().background);
     charts_.setTheme(Theme::get().chartTheme());
     charts_.setExportHandler([this](charts::BaseChart& c, charts::ExportKind k) { exportChart(c, k); });
@@ -79,13 +79,15 @@ MainWindow::~MainWindow() {
     app_.onSessionEnded = nullptr;
 }
 
-void MainWindow::setUser(const User& user, const std::string& location) {
+void MainWindow::setUser(const User& user, const std::string& location, DashboardStore& dashboards) {
     context_.user = user;
+    context_.dashboards = &dashboards;
     loggedOut_ = false;
     logoutReason_.clear();
     sidebar_->setAvailable(ui::PageId::Setup, user.can(Permission::ManagePlant));
     sidebar_->setUser(user.name, std::string(toString(user.role)), location);
     navigate(ui::PageId::Dashboard);
+    static_cast<DashboardPage&>(page(ui::PageId::Dashboard)).load();
 }
 
 void MainWindow::logout(const std::string& reason) {

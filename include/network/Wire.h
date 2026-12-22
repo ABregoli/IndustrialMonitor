@@ -26,6 +26,7 @@ enum class Message : std::uint8_t {
     Users, SaveUser, ChangePassword,
     Mappings, BrowsePlc, ReadPlc, SaveMapping,
     Setup, SaveSetup,
+    Dashboard, SaveDashboard,
 };
 enum class Status : std::uint8_t { Ok, Error, Rejected, Locked, SessionEnded, Incompatible };
 

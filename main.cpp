@@ -82,6 +82,12 @@ int captureScreens(dashboard::MainWindow& window, const std::string& directory) 
         if (static_cast<ui::PageId>(i) == ui::PageId::Mapping) pump([] { return false; }, 2);  // collegamento al PLC
         shot(names[i]);
     }
+    auto& board = static_cast<dashboard::DashboardPage&>(window.page(ui::PageId::Dashboard));
+    window.navigate(ui::PageId::Dashboard);
+    board.edit();
+    for (const char* id : {"active_alarms", "stop_timeline"}) board.addWidget(id);
+    shot("dashboard_personalizza");
+    board.cancel();
     filtered([&] { window.filters().selectMachine(3); });
     window.navigate(ui::PageId::Machines);
     shot("macchina_dettaglio");
@@ -121,7 +127,7 @@ std::string environmentPassword() {
 // uno solo per tutta l'esecuzione: la registrazione continua anche senza utenti collegati.
 class Workspace {
 public:
-    Workspace(SignInResult* session, const AppConfig& config, const std::string& base, UserStore& store, const Options& options) {
+    Workspace(SignInResult* session, const AppConfig& config, const std::string& base, UserStore& store, const Options& options) : store_(store) {
         UserService* users = nullptr;
         if (session && session->status == SignInResult::Status::Server) {
             auto remote = std::make_unique<RemotePlant>(std::move(session->session), config, base, dispatcher_);
@@ -151,9 +157,12 @@ public:
     }
     void signedIn(const SignInResult& r) {
         if (localUsers_) localUsers_->setCurrent(r.user.id);
+        dashboards_ = std::make_unique<LocalDashboards>(store_, r.user.username, dynamic_cast<DashboardStore*>(plant_.get()),
+                                                        r.status == SignInResult::Status::Offline ? "Dashboard salvata solo su questo PC: con il server collegato torna quella del server" : "Dashboard salvata");
         window_->setUser(r.user, r.status == SignInResult::Status::Server    ? "Server collegato"
                                  : r.status == SignInResult::Status::Offline ? "Locale: server assente"
-                                                                             : "Postazione autonoma");
+                                                                             : "Postazione autonoma",
+                         *dashboards_);
     }
     dashboard::MainWindow& window() { return *window_; }
     PlantService& plant() { return *plant_; }
@@ -161,7 +170,9 @@ public:
 private:
     ui::FltkDispatcher dispatcher_;
     std::unique_ptr<PlantService> plant_;
+    UserStore& store_;
     std::unique_ptr<LocalUsers> localUsers_;
+    std::unique_ptr<LocalDashboards> dashboards_;
     std::unique_ptr<dashboard::MainWindow> window_;  // distrutta per prima: usa tutto il resto
 };
 

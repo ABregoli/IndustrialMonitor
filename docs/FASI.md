@@ -21,8 +21,10 @@ Ordine seguito: prima il nucleo senza interfaccia (fasi 1, 3, 4, 6, 7 e i motori
 | 15. Stabilimento | pagina dell'amministratore per macchine, linee, allarmi, turni, operatori e dati generali | 6 test: salvataggio, id mai riusati, dati errati e scrittura interrotta senza file modificati, uso immediato, ruoli attraverso il server, numeri scritti a mano; prova reale del programma |
 | 16. Schneider e Siemens | indirizzi %MW e %M via Modbus TCP, blocchi dati S7 con snap7 | 9 test contro PLC simulati: indirizzi, tipi, richieste raggruppate, indirizzi inesistenti, elenco, riconnessione, LIVE con le due marche insieme; prova reale del programma con i server di pymodbus e python-snap7 |
 | 17. Installatore | setup NSIS per programma e server, server come servizio di Windows, dati in ProgramData | 1 test sulla cartella dei dati; installazione, aggiornamento, rifiuto con programma aperto o cartella occupata e rimozione provati con una variante senza privilegi |
+| 18. Causa degli allarmi | catene per macchina, statistiche sulle sole cause, registro e report in ordine di arrivo | 7 test: catene, preavvisi, macchine separate, statistiche, ordinamento, database di versioni precedenti |
+| 19. Dashboard personalizzabile | 29 widget da aggiungere, spostare e ridimensionare, disposizione per utente locale e sul server | 10 test; programma vero: aggiunta, trascinamento, salvataggio, uscita e nuovo accesso |
 
-Totale: 160 test automatici, superati in Debug e Release.
+Totale: 177 test automatici, superati in Debug e Release.
 
 ## Misure
 

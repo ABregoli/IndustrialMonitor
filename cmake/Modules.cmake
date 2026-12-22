@@ -71,7 +71,7 @@ im_module(ui
   SOURCES src/ui/Theme.cpp src/ui/Widgets.cpp src/ui/Shell.cpp src/ui/FltkDispatcher.cpp
   PUBLIC im::charts PRIVATE nlohmann_json::nlohmann_json)
 im_module(dashboard
-  SOURCES src/dashboard/Presenter.cpp src/dashboard/Page.cpp src/dashboard/DashboardPage.cpp src/dashboard/MachinesPage.cpp src/dashboard/LinesPage.cpp
+  SOURCES src/dashboard/Presenter.cpp src/dashboard/Page.cpp src/dashboard/DashboardPage.cpp src/dashboard/DashboardLayout.cpp src/dashboard/MachinesPage.cpp src/dashboard/LinesPage.cpp
           src/dashboard/OeePage.cpp src/dashboard/AlarmsPage.cpp src/dashboard/EventsPage.cpp src/dashboard/ReportsPage.cpp src/dashboard/SettingsPage.cpp
           src/dashboard/UsersPage.cpp src/dashboard/MappingPage.cpp src/dashboard/SetupPage.cpp src/dashboard/LoginWindow.cpp
           src/dashboard/MainWindow.cpp

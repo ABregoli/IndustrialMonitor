@@ -344,7 +344,7 @@ void AlarmIndicator::draw() {
 
 void Label::draw() {
     const auto& t = Theme::get();
-    fl_color(t.surface);
+    fl_color(background_.value_or(t.surface));
     fl_rectf(x(), y(), w(), h());
     int ly = y();
     for (std::size_t from = 0; from <= text_.size();) {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(IndustrialMonitor VERSION 1.1.0 DESCRIPTION "Industrial Production Monitoring System" LANGUAGES C CXX)
+project(IndustrialMonitor VERSION 1.2.0 DESCRIPTION "Industrial Production Monitoring System" LANGUAGES C CXX)
 
 option(IM_BUILD_TESTS "Compila i test GoogleTest" ON)
 
