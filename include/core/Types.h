@@ -231,7 +231,10 @@ struct AlarmEvent {
     std::optional<TimeMs> ack;
     std::optional<TimeMs> end;
     int operatorId = 0;
+    std::int64_t causeId = 0;  // allarme che ha aperto la catena; 0 = e' questo la causa
+    int sequence = 1;          // ordine di arrivo nella catena
 
+    bool isCause() const { return causeId == 0; }
     AlarmState state() const {
         if (end) return AlarmState::Resolved;
         return ack ? AlarmState::Acknowledged : AlarmState::Unacknowledged;

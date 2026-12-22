@@ -278,7 +278,7 @@ void showAlarmTimeline(TimelineChart& chart, const AnalyticsResult& r, const App
         auto& row = rows[single ? e.code : e.machineId];
         if (row.label.empty()) row = {r.filter.machineId, std::to_string(e.code) + " " + e.description, {}};
         row.segments.push_back({static_cast<double>(e.start), static_cast<double>(std::min(e.end.value_or(r.to), r.to)), static_cast<int>(e.severity),
-                                std::to_string(e.code) + " " + e.description});
+                                std::to_string(e.code) + " " + e.description + (e.isCause() ? "" : " (conseguenza)")});
     }
     std::vector<TimelineRow> out;
     for (auto& [k, row] : rows) out.push_back(std::move(row));

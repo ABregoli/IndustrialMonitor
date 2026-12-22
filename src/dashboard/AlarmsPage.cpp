@@ -9,7 +9,7 @@ using Items = charts::ChartEngine::Items;
 using Orientation = charts::BarChart::Orientation;
 
 AlarmsPage::AlarmsPage(UiContext& ctx) : Page(ctx) {
-    static constexpr std::array<const char*, 8> names{"Allarmi totali", "Attivi", "Riconosciuti", "Non riconosciuti", "Tempo medio di risoluzione", "MTTR", "MTBF", "Fermi causati"};
+    static constexpr std::array<const char*, 8> names{"Allarmi nel periodo", "Attivi", "Riconosciuti", "Non riconosciuti", "Tempo medio di risoluzione", "MTTR", "MTBF", "Fermi causati"};
     for (std::size_t i = 0; i < tiles_.size(); ++i) add(tiles_[i] = new ui::StatTile(names[i]));
     top_ = addChart<charts::BarChart>("Top 10 allarmi più frequenti", Items::None, false, Orientation::Horizontal);
     machines_ = addChart<charts::BarChart>("Top 10 macchine con più allarmi", Items::Machines, false, Orientation::Horizontal);
@@ -23,7 +23,7 @@ AlarmsPage::AlarmsPage(UiContext& ctx) : Page(ctx) {
     mttr_ = addChart<charts::LineChart>("MTTR nel tempo", Items::None, true);
     mtbf_ = addChart<charts::LineChart>("MTBF nel tempo", Items::None, true);
     for (auto* c : {mttr_, mtbf_}) c->setEmptyText("Nessun guasto con fermo nel periodo");
-    add(tableCard_ = new ui::CustomCard(0, 0, 100, 100, "Durata, ripetizioni e allarmi ricorrenti"));
+    add(tableCard_ = new ui::CustomCard(0, 0, 100, 100, "Durata, ripetizioni e allarmi ricorrenti (solo cause)"));
     tableCard_->add(table_ = new ui::CustomTable({{"Codice", .7}, {"Descrizione", 3}, {"Categoria", 1.2}, {"Gravità", 1.1}, {"Ripetizioni", 1, true}, {"Macchine", .9, true},
                                                   {"Durata media", 1.1, true}, {"Durata totale", 1.1, true}, {"Ricorrente", 1}}));
 }
@@ -33,14 +33,14 @@ void AlarmsPage::onAnalytics(const AnalyticsResult& r) {
     const auto& t = Theme::get();
     const auto& a = r.alarms;
     const auto duration = [](const std::optional<double>& s) { return s ? timeutil::formatDuration(*s) : std::string("N/D"); };
-    tiles_[0]->set(ui::number(a.total), "nel periodo");
+    tiles_[0]->set(ui::number(a.total), "cause, più " + ui::number(a.consequences) + " conseguenze");
     tiles_[1]->set(std::to_string(a.active), "attivati nel periodo", a.active ? t.critical : t.good);
     tiles_[2]->set(std::to_string(a.acknowledged), "fra gli attivi");
     tiles_[3]->set(std::to_string(a.unacknowledged), "fra gli attivi", a.unacknowledged ? t.warning : t.good);
-    tiles_[4]->set(a.resolved ? timeutil::formatDuration(a.meanResolutionS) : "N/D", "tutti gli allarmi risolti");
+    tiles_[4]->set(a.resolved ? timeutil::formatDuration(a.meanResolutionS) : "N/D", "cause risolte");
     tiles_[5]->set(duration(a.reliability.mttrS()), "tempo medio di ripristino");
     tiles_[6]->set(duration(a.reliability.mtbfS()), "tempo operativo fra guasti");
-    tiles_[7]->set(ui::number(a.stopsCaused), "allarmi con arresto macchina");
+    tiles_[7]->set(ui::number(a.stopsCaused), "catene con arresto macchina");
 
     showTopAlarms(*top_, r);
     showTopMachines(*machines_, r, *c);

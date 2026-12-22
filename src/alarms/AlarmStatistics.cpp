@@ -7,6 +7,27 @@
 
 namespace im {
 
+std::vector<AlarmEvent> alarmCauses(const std::vector<AlarmEvent>& events) {
+    std::vector<AlarmEvent> causes;
+    std::map<std::int64_t, std::size_t> position;
+    for (const auto& e : events) {
+        if (!e.isCause()) continue;
+        position[e.id] = causes.size();
+        causes.push_back(e);
+    }
+    for (const auto& e : events) {
+        if (e.isCause() || !e.causesStop) continue;
+        const auto it = position.find(e.causeId);
+        if (it == position.end()) continue;  // causa fuori dal periodo: e' contata nel suo
+        auto& c = causes[it->second];
+        // Un preavviso senza fermo dura quanto il fermo che ha provocato, non quanto resta acceso.
+        if (!c.causesStop) c.end = e.end;
+        else if (c.end) c.end = e.end ? std::optional(std::max(*c.end, *e.end)) : std::nullopt;
+        c.causesStop = true;
+    }
+    return causes;
+}
+
 AlarmStatistics AlarmStatistics::compute(const std::vector<AlarmEvent>& events, double operatingS, TimeMs now) {
     AlarmStatistics s;
     s.reliability.operatingS = operatingS;
@@ -17,7 +38,9 @@ AlarmStatistics AlarmStatistics::compute(const std::vector<AlarmEvent>& events, 
     std::map<std::pair<int, int>, std::vector<TimeMs>> occurrences;
     double resolvedS = 0;
 
-    for (const auto& e : events) {
+    const auto causes = alarmCauses(events);
+    s.consequences = static_cast<int>(events.size() - causes.size());
+    for (const auto& e : causes) {
         const double duration = static_cast<double>(std::max<TimeMs>(0, e.end.value_or(now) - e.start)) / 1000.0;
         ++s.total;
         switch (e.state()) {

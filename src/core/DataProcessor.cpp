@@ -34,7 +34,7 @@ void DataProcessor::process(const AcquisitionSnapshot& snapshot) {
         production_.process(s, ts);
         machines_.update(m.id, s.status, s.reason, ts);
         // Senza comunicazione lo stato degli allarmi e' ignoto: restano aperti.
-        if (s.online) alarms_.update(m.id, s.alarms, shift_.shiftId, ts);
+        if (s.online) alarms_.update(m.id, s.alarms, s.status == MachineStatus::Running || s.status == MachineStatus::Warning, shift_.shiftId, ts);
         current.samples.push_back(std::move(s));
     }
     last_ = std::move(current);

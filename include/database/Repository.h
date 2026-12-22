@@ -31,6 +31,7 @@ struct AlarmQuery {
     int shiftId = 0;
     int severity = -1;            // -1 = tutte
     int state = -1;               // -1 = tutti, altrimenti AlarmState
+    bool causesOnly = false;
     std::string text;
     AlarmSort sort = AlarmSort::Start;
     bool descending = true;

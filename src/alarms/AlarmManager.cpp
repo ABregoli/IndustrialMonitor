@@ -28,13 +28,35 @@ AlarmEvent AlarmManager::makeEvent(int machineId, int code, int shiftId, TimeMs 
     return e;
 }
 
-void AlarmManager::update(int machineId, const std::vector<ActiveAlarmSignal>& active, int shiftId, TimeMs ts) {
+void AlarmManager::update(int machineId, const std::vector<ActiveAlarmSignal>& active, bool working, int shiftId, TimeMs ts) {
     std::vector<AlarmEvent> changed;
     {
         std::lock_guard lock(mutex_);
+        // Vero se almeno un allarme aperto della catena e' ancora attivo alla sorgente.
+        const auto alive = [&](const Chain& chain) {
+            return std::any_of(active.begin(), active.end(), [&](const auto& s) {
+                const auto it = open_.find({machineId, s.code});
+                return it != open_.end() && (it->second.id == chain.causeId || it->second.causeId == chain.causeId);
+            });
+        };
+        auto chain = chains_.find(machineId);
+        if (chain != chains_.end()) {
+            const auto& c = chain->second;
+            if ((working && !alive(c)) || (!c.holding && ts - c.last > kChainGapMs)) {
+                chains_.erase(chain);
+                chain = chains_.end();
+            }
+        }
         for (const auto& s : active) {
             auto [it, inserted] = open_.try_emplace({machineId, s.code});
-            if (inserted) it->second = makeEvent(machineId, s.code, shiftId, ts);
+            if (inserted) {
+                it->second = makeEvent(machineId, s.code, shiftId, ts);
+                if (chain == chains_.end()) chain = chains_.emplace(machineId, Chain{it->second.id, shiftId}).first;
+                else it->second.causeId = chain->second.causeId;
+                it->second.sequence = ++chain->second.length;
+                it->second.shiftId = chain->second.shiftId;
+                chain->second.last = ts;
+            }
             const bool ackNow = s.ackOperatorId > 0 && !it->second.ack;
             if (ackNow) {
                 it->second.ack = ts;
@@ -49,6 +71,11 @@ void AlarmManager::update(int machineId, const std::vector<ActiveAlarmSignal>& a
             it->second.end = std::max(ts, it->second.start);
             changed.push_back(it->second);
             it = open_.erase(it);
+        }
+        if (chain != chains_.end()) {
+            auto& c = chain->second;
+            c.holding = !working && alive(c);
+            if (c.holding) c.last = ts;
         }
     }
     for (const auto& e : changed) sink_(e);
@@ -101,6 +128,7 @@ void AlarmManager::closeAll(TimeMs ts) {
             out.push_back(e);
         }
         open_.clear();
+        chains_.clear();
     }
     for (const auto& e : out) sink_(e);
 }

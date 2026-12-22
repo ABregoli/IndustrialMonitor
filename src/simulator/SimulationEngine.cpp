@@ -49,7 +49,7 @@ void SimulationEngine::step(TimeMs now, double dt) {
     for (auto& m : machines_) stepMachine(m, dt, hourFactor_);
 }
 
-void SimulationEngine::raiseAlarm(Machine& m, bool stopping) {
+void SimulationEngine::raiseAlarm(Machine& m, bool stopping, bool consequence) {
     double total = 0;
     const auto eligible = [&](std::size_t i) {
         if (catalog_[i].causesStop != stopping) return false;
@@ -69,6 +69,9 @@ void SimulationEngine::raiseAlarm(Machine& m, bool stopping) {
     ActiveAlarm a;
     a.def = chosen;
     a.remainingS = std::max(15.0, chosen->meanDurationSec * (0.3 + exponential(0.7)) * stretch);
+    // Una conseguenza non prolunga il fermo.
+    if (consequence)
+        a.remainingS = std::min(a.remainingS, std::max_element(m.alarms.begin(), m.alarms.end(), [](const auto& x, const auto& y) { return x.remainingS < y.remainingS; })->remainingS);
     a.ackInS = 10.0 + exponential(60.0);
     m.alarms.push_back(a);
     if (chosen->causesStop) {
@@ -119,6 +122,7 @@ void SimulationEngine::stepMachine(Machine& m, double dt, double hourFactor) {
     switch (m.status) {
         case MachineStatus::Alarm:
             if (!blocked) { m.status = MachineStatus::Running; m.reason = StopReason::None; }
+            else if (m.alarms.size() < 4 && happens(480.0, dt)) raiseAlarm(m, uniform() < 0.6, true);
             break;
         case MachineStatus::Stopped:
         case MachineStatus::Maintenance:

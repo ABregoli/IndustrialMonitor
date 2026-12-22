@@ -32,6 +32,8 @@ Verde da 85%, giallo da 65%, rosso sotto. Le soglie si cambiano in Impostazioni.
 
 Registro eventi: selezionare una riga "Non riconosciuto", premere Riconosci. L'allarme resta registrato a nome dell'utente collegato.
 
+La colonna Ordine distingue il primo allarme di un fermo ("Causa") da quelli arrivati dopo sulla stessa macchina (2°, 3°, ...), elencati subito sotto come diagnostica. Il filtro "Solo cause" nasconde le conseguenze; un clic su Macchina raggruppa per macchina. Le statistiche della pagina Allarmi contano solo le cause: [regole](CALCOLI.md#allarmi).
+
 ## Collegare le variabili di un PLC
 
 Pagina "Variabili PLC": [istruzioni](COMUNICAZIONE.md#mappare-le-variabili-dal-programma).

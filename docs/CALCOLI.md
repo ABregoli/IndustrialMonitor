@@ -34,9 +34,24 @@ Linee, turni e periodi si calcolano sommando tempi e pezzi e applicando poi la f
 
 ## Allarmi
 
-- **MTTR** = durata totale dei fermi causati da allarmi / numero di quegli allarmi
+### Causa e conseguenze
+
+Gli allarmi di ogni macchina sono raccolti in catene. Il primo è la **causa**, i successivi sono **conseguenze**: restano nel registro in ordine di arrivo (2°, 3°, ...) ma non entrano in alcuna statistica. Le macchine sono indipendenti.
+
+- Un nuovo allarme entra nella catena aperta se la macchina è ferma e almeno un allarme della catena è ancora attivo, oppure se arriva entro 60 secondi dall'ultimo evento della catena.
+- La catena finisce quando la macchina riparte e i suoi allarmi sono rientrati. Un preavviso rimasto acceso mentre la macchina lavora non si prende i guasti che arrivano più tardi.
+- Se la causa è un preavviso senza fermo e una conseguenza ferma la macchina, il fermo è attribuito alla causa. La durata della causa arriva fino alla fine dell'ultima conseguenza con fermo.
+- Tutta la catena appartiene al turno della causa.
+- Allarmi trovati attivi nella stessa lettura hanno lo stesso orario: l'ordine è quello in cui li fornisce il PLC, vedi [Comunicazione](COMUNICAZIONE.md#limiti).
+- Gli allarmi registrati prima della versione 1.2 restano tutti cause.
+
+### Indicatori
+
+Tutti calcolati sulle sole cause.
+
+- **MTTR** = durata totale dei fermi causati da allarmi / numero di quei fermi
 - **MTBF** = tempo operativo / numero di allarmi con fermo
-- **Tempo medio di risoluzione** = media su tutti gli allarmi risolti, anche senza fermo
+- **Tempo medio di risoluzione** = media sulle cause risolte, anche senza fermo
 - **Ricorrente** = almeno 5 ripetizioni in 24 ore sulla stessa macchina
 
 ## Priorità di intervento

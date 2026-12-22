@@ -197,3 +197,35 @@ TEST_F(DatabaseTest, FilterDimensionsAreConsistent) {
     f.shiftId = 2;
     EXPECT_EQ(analytics::compute(repo, config, cal, f, f.customTo).total.total, 0);
 }
+
+TEST_F(DatabaseTest, AlarmChainsStayTogetherAndInOrder) {
+    Repository repo(*db);
+    const auto add = [&](std::int64_t id, int machine, std::int64_t cause, int sequence) {
+        auto e = alarm(id, machine, 105, t0 + id * 1000);
+        e.causeId = cause;
+        e.sequence = sequence;
+        repo.upsertAlarm(e);
+    };
+    add(1, 1, 0, 1); add(2, 2, 0, 1); add(3, 1, 1, 2); add(4, 2, 2, 2); add(5, 1, 1, 3);
+    AlarmQuery q;
+    q.from = t0; q.to = t0 + timeutil::kHour;
+    const auto ids = [&] { std::vector<std::int64_t> v; for (const auto& e : repo.alarmPage(q, q.to).events) v.push_back(e.id); return v; };
+    EXPECT_EQ(ids(), (std::vector<std::int64_t>{2, 4, 1, 3, 5}));
+    q.descending = false;
+    EXPECT_EQ(ids(), (std::vector<std::int64_t>{1, 3, 5, 2, 4}));
+    q.causesOnly = true;
+    EXPECT_EQ(repo.alarmPage(q, q.to).totalCount, 2);
+    const auto stored = repo.alarms(t0, q.to, 0);
+    EXPECT_EQ(stored[4].causeId, 1);
+    EXPECT_EQ(stored[4].sequence, 3);
+}
+
+TEST_F(DatabaseTest, AlarmsOfAnOlderVersionBecomeCauses) {
+    db->exec("ALTER TABLE AlarmEvents DROP COLUMN cause_id; ALTER TABLE AlarmEvents DROP COLUMN sequence; PRAGMA user_version=2;"
+             "INSERT INTO AlarmEvents(id,machine_id,code,description,category,severity,causes_stop,shift_id,ts_start) VALUES(7,1,105,'x','y',1,1,1," + std::to_string(t0) + ")");
+    EXPECT_EQ(migrate(*db), latestSchemaVersion());
+    const auto stored = Repository(*db).alarms(t0, t0 + 1, 0);
+    ASSERT_EQ(stored.size(), 1u);
+    EXPECT_TRUE(stored[0].isCause());
+    EXPECT_EQ(stored[0].sequence, 1);
+}

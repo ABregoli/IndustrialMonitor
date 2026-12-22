@@ -47,7 +47,7 @@ private:
     double exponential(double mean);
     bool happens(double meanIntervalS, double dt);
     void stepMachine(Machine& m, double dt, double hourFactor);
-    void raiseAlarm(Machine& m, bool stopping);
+    void raiseAlarm(Machine& m, bool stopping, bool consequence = false);
     void produce(Machine& m, double dt, bool degraded);
 
     std::vector<AlarmDefinition> catalog_;

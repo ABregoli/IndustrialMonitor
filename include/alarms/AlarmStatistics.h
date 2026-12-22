@@ -8,6 +8,10 @@
 
 namespace im {
 
+// Solo le cause, una per catena. Se nella catena c'e' stato un fermo la causa lo eredita e
+// dura fino alla fine dell'ultimo allarme che teneva ferma la macchina.
+std::vector<AlarmEvent> alarmCauses(const std::vector<AlarmEvent>& events);
+
 struct AlarmCodeStat {
     int code = 0;
     std::string description;
@@ -31,6 +35,8 @@ struct ReliabilityStat {
 struct AlarmStatistics {
     static constexpr int kRecurringThreshold = 5;
 
+    // Tutti i conteggi riguardano le cause; le conseguenze hanno solo il loro totale.
+    int consequences = 0;
     int total = 0, active = 0, acknowledged = 0, unacknowledged = 0;  // acknowledged/unacknowledged: fra gli attivi
     int resolved = 0;
     int stopsCaused = 0;

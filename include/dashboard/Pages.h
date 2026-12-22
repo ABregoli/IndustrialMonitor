@@ -188,7 +188,7 @@ private:
 
     ui::CustomCard* card_;
     ui::CustomInput* search_;
-    ui::CustomChoice *severity_, *state_;
+    ui::CustomChoice *severity_, *state_, *role_;
     ui::CustomButton *acknowledge_, *previous_, *next_;
     ui::Label* counter_;
     ui::CustomTable* table_;

@@ -117,6 +117,7 @@ Per i dettagli di una connessione non riuscita impostare `"logging": { "level": 
 ### Limiti
 
 - Provato solo contro un server di test locale basato sulla stessa libreria (open62541), non contro un PLC fisico né contro server di altri produttori.
+- Il primo allarme di un fermo è registrato come causa. Se più allarmi risultano già attivi nella stessa lettura, il loro ordine è quello dell'elenco delle variabili o del vettore dei codici: conviene mettere per primo il codice che il PLC segnala per primo, o usare un vettore riempito in ordine di arrivo.
 - I valori sono letti a intervalli (`acquisition.pollIntervalMs`), senza sottoscrizioni OPC UA. Allarmi più brevi dell'intervallo possono sfuggire.
 - Gli eventi "Alarms & Conditions" di OPC UA non sono letti.
 - Il server deve permettere la richiesta degli endpoint senza cifratura, come previsto normalmente.
