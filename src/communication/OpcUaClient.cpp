@@ -55,6 +55,14 @@ private:
     const UA_DataType* type_;
 };
 
+struct NodeIds {
+    std::vector<UA_NodeId> items;
+    NodeIds() = default;
+    ~NodeIds() { for (auto& n : items) UA_NodeId_clear(&n); }
+    NodeIds(const NodeIds&) = delete;
+    NodeIds& operator=(const NodeIds&) = delete;
+};
+
 // I messaggi della libreria vanno solo nel log di dettaglio: molti avvisi sono
 // normali a ogni connessione. Gli errori veri arrivano dai codici di stato.
 void writeLog(void*, UA_LogLevel level, UA_LogCategory, const char* format, va_list args) {
@@ -120,13 +128,15 @@ Identity ownIdentity(const fs::path& pki) {
 // Esito della verifica del certificato durante la connessione in corso: la libreria
 // lo scrive solo nel log e restituisce un generico BadNotConnected.
 struct Rejection { UA_StatusCode code = UA_STATUSCODE_GOOD; Bytes certificate; };
-thread_local Rejection rejection;
+// Puntatore e non oggetto: un thread_local con distruttore viene creato ed eliminato in ogni
+// thread, anche di sistema, e in Debug andava in errore alla chiusura del processo.
+thread_local Rejection* rejection = nullptr;
 using VerifyFunction = decltype(UA_CertificateGroup::verifyCertificate);
 thread_local VerifyFunction libraryVerify = nullptr;
 
 UA_StatusCode verifyAndRecord(UA_CertificateGroup* group, const UA_ByteString* certificate) {
     const auto code = libraryVerify(group, certificate);
-    if (code != UA_STATUSCODE_GOOD) rejection = {code, toBytes(*certificate)};
+    if (code != UA_STATUSCODE_GOOD && rejection) *rejection = {code, toBytes(*certificate)};
     return code;
 }
 
@@ -197,7 +207,7 @@ OpcUaClient::Value convert(const UA_DataValue& d) {
         case UA_DATATYPEKIND_UINT64: append<UA_UInt64>(d.value, out.numbers); break;
         case UA_DATATYPEKIND_FLOAT: append<UA_Float>(d.value, out.numbers); break;
         case UA_DATATYPEKIND_DOUBLE: append<UA_Double>(d.value, out.numbers); break;
-        default: out.error = "tipo non numerico"; return out;
+        default: out.error = OpcUaClient::kNotNumeric; return out;
     }
     if (std::any_of(out.numbers.begin(), out.numbers.end(), [](double v) { return !std::isfinite(v); })) out = {{}, "valore non finito"};
     return out;
@@ -215,6 +225,8 @@ struct OpcUaClient::Impl {
     std::size_t resultSize = 0;
     std::size_t chunk = 100;  // nodi per richiesta; ridotto se il server ne accetta meno
 
+    std::vector<std::string> namespaces;  // letti alla prima esplorazione
+
     ~Impl() { close(); }
 
     void close() {
@@ -222,6 +234,59 @@ struct OpcUaClient::Impl {
         for (auto& n : nodes) UA_NodeId_clear(&n);
         nodes.clear();
         positions.clear();
+        namespaces.clear();
+    }
+
+    // Legge i nodi indicati, a gruppi. Se il collegamento cade lo chiude e lancia.
+    std::vector<Value> readIds(const std::vector<UA_NodeId>& ids_) {
+        std::vector<Value> out;
+        std::size_t done = 0;
+        while (done < ids_.size()) {
+            const std::size_t count = std::min(chunk, ids_.size() - done);
+            std::vector<UA_ReadValueId> ids(count);
+            for (std::size_t k = 0; k < count; ++k) {
+                UA_ReadValueId_init(&ids[k]);
+                ids[k].nodeId = ids_[done + k];
+                ids[k].attributeId = UA_ATTRIBUTEID_VALUE;
+            }
+            UA_ReadRequest request;  // fa riferimento a `ids`: non va liberata
+            UA_ReadRequest_init(&request);
+            request.timestampsToReturn = UA_TIMESTAMPSTORETURN_NEITHER;
+            request.nodesToRead = ids.data();
+            request.nodesToReadSize = count;
+            Scoped<UA_ReadResponse> response(UA_TYPES_READRESPONSE);
+            response.value = UA_Client_Service_read(client.get(), request);
+            const auto code = response.value.responseHeader.serviceResult;
+            if (code == UA_STATUSCODE_BADTOOMANYOPERATIONS && count > 1) { chunk = count / 2; continue; }
+            if (code != UA_STATUSCODE_GOOD || response.value.resultsSize != count) {
+                close();
+                check(code, "lettura non riuscita da " + url);
+                throw std::runtime_error("OPC UA: risposta incoerente da " + url);
+            }
+            for (std::size_t k = 0; k < count; ++k) out.push_back(convert(response.value.results[k]));
+            done += count;
+        }
+        return out;
+    }
+
+    // Scrive l'identificatore con l'URI del namespace, che resta valido se cambia la numerazione.
+    std::string describe(const UA_NodeId& id) {
+        Scoped<UA_String> text(UA_TYPES_STRING);
+        check(UA_NodeId_print(&id, &text.value), "identificatore di nodo non valido");
+        const std::string plain(reinterpret_cast<const char*>(text.value.data), text.value.length);
+        if (id.namespaceIndex == 0 || id.namespaceIndex >= namespaces.size()) return plain;
+        const std::string& uri = namespaces[id.namespaceIndex];
+        const auto end = plain.find(';');
+        return uri.empty() || uri.find(';') != std::string::npos || end == std::string::npos ? plain : "nsu=" + uri + plain.substr(end);
+    }
+
+    void loadNamespaces() {
+        if (!namespaces.empty()) return;
+        Scoped<UA_Variant> v(UA_TYPES_VARIANT);
+        check(UA_Client_readValueAttribute(client.get(), UA_NS0ID(SERVER_NAMESPACEARRAY), &v.value), "elenco dei namespace non leggibile da " + url);
+        if (!UA_Variant_hasArrayType(&v.value, &UA_TYPES[UA_TYPES_STRING])) throw std::runtime_error("OPC UA: elenco dei namespace non valido");
+        const auto* items = static_cast<const UA_String*>(v.value.data);
+        for (std::size_t n = 0; n < v.value.arrayLength; ++n) namespaces.emplace_back(reinterpret_cast<const char*>(items[n].data), items[n].length);
     }
 
     void secure(UA_ClientConfig& c) const {
@@ -244,11 +309,11 @@ struct OpcUaClient::Impl {
     }
 
     // Salva il certificato rifiutato, che l'utente puo' controllare e spostare in trusted.
-    std::string saveRejected() const {
+    std::string saveRejected(const Bytes& certificate) const {
         std::string name;
         for (const char ch : url.substr(url.find("//") + 2)) name += std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '-' ? ch : '_';
         const auto path = pathFromUtf8(options.pkiDirectory) / "rejected" / (name + ".der");
-        writeFile(path, view(rejection.certificate));
+        writeFile(path, view(certificate));
         return pathToUtf8(path);
     }
 
@@ -284,10 +349,12 @@ void OpcUaClient::connect(const std::vector<std::string>& nodes) {
     try {
         i.client = makeClient(i.options.timeoutMs);
         i.secure(*UA_Client_getConfig(i.client.get()));
-        rejection = {};
+        Rejection rejected;
+        rejection = &rejected;
         const auto code = UA_Client_connect(i.client.get(), i.url.c_str());
-        if (code != UA_STATUSCODE_GOOD && rejection.code != UA_STATUSCODE_GOOD)
-            check(rejection.code, "certificato del server " + i.url + " non accettato; verificare il file " + i.saveRejected() + " e spostarlo nella cartella trusted");
+        rejection = nullptr;
+        if (code != UA_STATUSCODE_GOOD && rejected.code != UA_STATUSCODE_GOOD)
+            check(rejected.code, "certificato del server " + i.url + " non accettato; verificare il file " + i.saveRejected(rejected.certificate) + " e spostarlo nella cartella trusted");
         check(code, "connessione non riuscita a " + i.url);
         // Da qui la riconnessione e' governata dal provider. Prima no: la libreria
         // richiude il canale da se' per passare dalla ricerca dell'endpoint a quello cifrato.
@@ -308,32 +375,110 @@ std::vector<OpcUaClient::Value> OpcUaClient::read() {
     auto& i = *impl_;
     if (!i.client) throw std::runtime_error("OPC UA: non connesso");
     std::vector<Value> out(i.resultSize, Value{{}, "nodo non configurato"});
-    std::size_t done = 0;
-    while (done < i.nodes.size()) {
-        const std::size_t count = std::min(i.chunk, i.nodes.size() - done);
-        std::vector<UA_ReadValueId> ids(count);
-        for (std::size_t k = 0; k < count; ++k) {
-            UA_ReadValueId_init(&ids[k]);
-            ids[k].nodeId = i.nodes[done + k];
-            ids[k].attributeId = UA_ATTRIBUTEID_VALUE;
+    auto values = i.readIds(i.nodes);
+    for (std::size_t k = 0; k < values.size(); ++k) out[i.positions[k]] = std::move(values[k]);
+    return out;
+}
+
+std::vector<OpcUaClient::Value> OpcUaClient::read(const std::vector<std::string>& nodes) {
+    auto& i = *impl_;
+    if (!i.client) throw std::runtime_error("OPC UA: non connesso");
+    std::vector<Value> out(nodes.size(), Value{{}, "nodo non configurato"});
+    NodeIds ids;
+    std::vector<std::size_t> positions;
+    for (std::size_t n = 0; n < nodes.size(); ++n) {
+        if (nodes[n].empty()) continue;
+        try {
+            if (!validNode(nodes[n])) throw std::runtime_error("nodo non valido");
+            ids.items.push_back(i.resolve(nodes[n]));
+            positions.push_back(n);
+        } catch (const std::exception& e) {
+            out[n].error = e.what();
         }
-        UA_ReadRequest request;  // fa riferimento a `ids`: non va liberata
-        UA_ReadRequest_init(&request);
-        request.timestampsToReturn = UA_TIMESTAMPSTORETURN_NEITHER;
-        request.nodesToRead = ids.data();
-        request.nodesToReadSize = count;
-        Scoped<UA_ReadResponse> response(UA_TYPES_READRESPONSE);
-        response.value = UA_Client_Service_read(i.client.get(), request);
-        const auto code = response.value.responseHeader.serviceResult;
-        if (code == UA_STATUSCODE_BADTOOMANYOPERATIONS && count > 1) { i.chunk = count / 2; continue; }
-        if (code != UA_STATUSCODE_GOOD || response.value.resultsSize != count) {
-            close();
-            check(code, "lettura non riuscita da " + i.url);
-            throw std::runtime_error("OPC UA: risposta incoerente da " + i.url);
-        }
-        for (std::size_t k = 0; k < count; ++k) out[i.positions[done + k]] = convert(response.value.results[k]);
-        done += count;
     }
+    auto values = i.readIds(ids.items);
+    for (std::size_t k = 0; k < values.size(); ++k) out[positions[k]] = std::move(values[k]);
+    return out;
+}
+
+std::vector<OpcUaClient::Node> OpcUaClient::browse(const std::string& parent) {
+    auto& i = *impl_;
+    if (!i.client) throw std::runtime_error("OPC UA: non connesso");
+    if (!parent.empty() && !validNode(parent)) throw std::runtime_error("OPC UA: nodo '" + parent + "' non valido");
+    std::vector<Node> out;
+    NodeIds ids;
+    std::vector<std::size_t> positions;
+    try {
+        i.loadNamespaces();
+        NodeIds root;
+        if (!parent.empty()) root.items.push_back(i.resolve(parent));
+        const auto collect = [&](const UA_BrowseResult& r) {
+            check(r.statusCode, "esplorazione non riuscita di " + (parent.empty() ? i.url : parent));
+            for (std::size_t k = 0; k < r.referencesSize && out.size() < kMaxChildren; ++k) {
+                const auto& ref = r.references[k];
+                // I nodi del namespace 0 descrivono il server stesso, non la macchina.
+                if (ref.nodeId.serverIndex != 0 || ref.nodeId.nodeId.namespaceIndex == 0) continue;
+                const UA_String& label = ref.displayName.text.length ? ref.displayName.text : ref.browseName.name;
+                Node n;
+                n.id = i.describe(ref.nodeId.nodeId);
+                n.name = label.length ? std::string(reinterpret_cast<const char*>(label.data), label.length) : n.id;
+                n.variable = ref.nodeClass == UA_NODECLASS_VARIABLE;
+                // Lo stesso nodo puo' comparire con piu' riferimenti.
+                if (std::any_of(out.begin(), out.end(), [&](const Node& o) { return o.id == n.id; })) continue;
+                if (n.variable) {
+                    UA_NodeId copy;
+                    check(UA_NodeId_copy(&ref.nodeId.nodeId, &copy), "memoria insufficiente");
+                    ids.items.push_back(copy);
+                    positions.push_back(out.size());
+                }
+                out.push_back(std::move(n));
+            }
+        };
+
+        UA_BrowseDescription what;
+        UA_BrowseDescription_init(&what);
+        what.nodeId = parent.empty() ? UA_NS0ID(OBJECTSFOLDER) : root.items[0];
+        what.browseDirection = UA_BROWSEDIRECTION_FORWARD;
+        what.referenceTypeId = UA_NS0ID(HIERARCHICALREFERENCES);
+        what.includeSubtypes = true;
+        what.nodeClassMask = UA_NODECLASS_OBJECT | UA_NODECLASS_VARIABLE;
+        what.resultMask = UA_BROWSERESULTMASK_ALL;
+        UA_BrowseRequest request;  // fa riferimento a `what`: non va liberata
+        UA_BrowseRequest_init(&request);
+        request.nodesToBrowse = &what;
+        request.nodesToBrowseSize = 1;
+        request.requestedMaxReferencesPerNode = 500;
+        UA_ByteString next = UA_BYTESTRING_NULL;
+        {
+            Scoped<UA_BrowseResponse> r(UA_TYPES_BROWSERESPONSE);
+            r.value = UA_Client_Service_browse(i.client.get(), request);
+            check(r.value.responseHeader.serviceResult, "esplorazione non riuscita di " + i.url);
+            if (r.value.resultsSize != 1) throw std::runtime_error("OPC UA: risposta incoerente da " + i.url);
+            collect(r.value.results[0]);
+            check(UA_ByteString_copy(&r.value.results[0].continuationPoint, &next), "memoria insufficiente");
+        }
+        while (next.length > 0) {
+            UA_BrowseNextRequest more;
+            UA_BrowseNextRequest_init(&more);
+            more.releaseContinuationPoints = out.size() >= kMaxChildren;  // elenco troncato: il server libera le risorse
+            more.continuationPoints = &next;
+            more.continuationPointsSize = 1;
+            Scoped<UA_BrowseNextResponse> r(UA_TYPES_BROWSENEXTRESPONSE);
+            r.value = UA_Client_Service_browseNext(i.client.get(), more);
+            UA_ByteString_clear(&next);
+            check(r.value.responseHeader.serviceResult, "esplorazione non riuscita di " + i.url);
+            if (more.releaseContinuationPoints) break;
+            if (r.value.resultsSize != 1) throw std::runtime_error("OPC UA: risposta incoerente da " + i.url);
+            collect(r.value.results[0]);
+            check(UA_ByteString_copy(&r.value.results[0].continuationPoint, &next), "memoria insufficiente");
+        }
+    } catch (...) {
+        close();  // la prossima richiesta riparte da un collegamento nuovo
+        throw;
+    }
+    auto values = i.readIds(ids.items);
+    for (std::size_t k = 0; k < values.size(); ++k) out[positions[k]].value = std::move(values[k]);
+    std::sort(out.begin(), out.end(), [](const Node& a, const Node& b) { return a.variable != b.variable ? !a.variable : a.name < b.name; });
     return out;
 }
 

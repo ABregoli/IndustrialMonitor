@@ -4,10 +4,19 @@
 #include <string>
 
 #include "analytics/Analytics.h"
+#include "communication/OpcUaClient.h"
 #include "core/Config.h"
 #include "export/ReportGenerator.h"
 
 namespace im {
+
+// Mappatura OPC UA di una macchina, come scritta in machines.json.
+struct MachineMapping {
+    int machineId = 0;
+    std::string label;
+    bool active = false;  // la macchina usa gia' OPC UA
+    OpcUaMapping opcua;
+};
 
 // Tutto cio' che l'interfaccia chiede allo stabilimento. Due realizzazioni:
 // Application (acquisizione e database in questo processo) e RemotePlant (server).
@@ -40,6 +49,16 @@ public:
     virtual void requestReport(ReportType type, const FilterState& filter, bool pdf, const std::string& path, FileCallback done) = 0;
     // Con il server la copia resta sul server, nella sua cartella di esportazione.
     virtual void backupDatabase(const std::string& path, FileCallback done) = 0;
+
+    // --- Variabili dei PLC. Nella versione con server e' il server a collegarsi ai PLC.
+    using MappingsCallback = std::function<void(std::vector<MachineMapping>, const std::string& error)>;
+    using NodesCallback = std::function<void(std::vector<OpcUaClient::Node>, const std::string& error)>;
+    using ValuesCallback = std::function<void(std::vector<OpcUaClient::Value>, const std::string& error)>;
+    virtual void requestMappings(MappingsCallback done) = 0;
+    virtual void browsePlc(const std::string& endpoint, const std::string& parent, NodesCallback done) = 0;
+    virtual void readPlc(const std::string& endpoint, const std::vector<std::string>& nodes, ValuesCallback done) = 0;
+    // Passa la macchina a OPC UA; in LIVE la lettura riparte subito con i nuovi nodi.
+    virtual void saveMapping(int machineId, const OpcUaMapping& mapping, std::function<void(const std::string& error)> done) = 0;
 
     virtual std::string exportDirectory() const = 0;
     virtual std::string databasePath(RunMode mode) const = 0;

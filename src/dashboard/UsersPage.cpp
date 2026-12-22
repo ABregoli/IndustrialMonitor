@@ -25,7 +25,7 @@ UsersPage::UsersPage(UiContext& ctx) : Page(ctx) {
     password_->type(FL_SECRET_INPUT);
     editCard_->add(save_ = new ui::CustomButton(0, 0, 10, 32, "Salva", [this] { save(); }, ui::CustomButton::Kind::Primary));
     editCard_->add(new_ = new ui::CustomButton(0, 0, 10, 32, "Nuovo utente", [this] { edit(0); }));
-    editCard_->add(help_ = new ui::Label("Operatore macchina: consulta e riconosce gli allarmi.\nManutentore: anche modalità, simulatore, soglie, backup.\nAmministratore: anche gli utenti."));
+    editCard_->add(help_ = new ui::Label("Operatore macchina: consulta e riconosce gli allarmi.\nManutentore: anche modalità, variabili PLC, soglie, backup.\nAmministratore: anche gli utenti."));
 
     add(passwordCard_ = new ui::CustomCard(0, 0, 100, 100, "La mia password"));
     const auto secret = [this](const char* placeholder) {

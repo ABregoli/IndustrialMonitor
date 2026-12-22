@@ -8,7 +8,9 @@
 | Server + client | `IndustrialMonitorServer.exe` | `data/users.db` sul server |
 | Client con server assente | il client, in locale | chiave conservata in `data/client.db` |
 
-I client non leggono i PLC né il database: chiedono al server istantanee, analisi, registro e report già pronti. Indirizzi e nodi dei PLC non vengono inviati ai client.
+I client non leggono i PLC né il database: chiedono al server istantanee, analisi, registro e report già pronti. Indirizzi e nodi dei PLC vengono inviati solo a manutentori e amministratori che aprono "Variabili PLC"; anche in quel caso è il server a collegarsi al PLC.
+
+Un PC senza server impostato lavora da solo: accesso, utenti, dati e mappatura delle variabili restano su quel PC. Vale anche con `"mode": "client"` se `server` è vuoto.
 
 ## Installare il server
 
@@ -59,7 +61,7 @@ Voci di `config/application.json`:
 |---|:-:|:-:|:-:|
 | Consultare, esportare, creare report | sì | sì | sì |
 | Riconoscere allarmi (a proprio nome) | sì | sì | sì |
-| Modalità, simulatore, soglie, backup, collegamento | no | sì | sì |
+| Modalità, variabili PLC, simulatore, soglie, backup, collegamento | no | sì | sì |
 | Gestire gli utenti | no | no | sì |
 
 Con il server, i permessi sono controllati dal server a ogni comando. Gli utenti non si cancellano ma si disattivano, così il registro conserva i nomi. Cambiare ruolo o disattivare un utente chiude subito le sue sessioni.

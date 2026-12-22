@@ -86,6 +86,31 @@ TEST(Config, RejectsUnknownProtocolAndSecurity) {
     }
 }
 
+TEST(Config, WithoutAServerThePcWorksAlone) {
+    test::TempDir d;
+    copyConfig(d);
+    auto n = loadConfig(d.str()).network;
+    EXPECT_FALSE(n.client);  // valore iniziale
+    n.client = true;
+    n.server = "plc-server";
+    saveNetworkSettings(d.str(), n);
+    EXPECT_TRUE(loadConfig(d.str()).network.client);
+    n.server = "";
+    EXPECT_THROW(saveNetworkSettings(d.str(), n), std::runtime_error);
+    n.client = false;
+    saveNetworkSettings(d.str(), n);
+    EXPECT_FALSE(loadConfig(d.str()).network.client);
+    // File scritto a mano: modo client senza indirizzo del server.
+    const auto path = pathFromUtf8(d.file("application.json"));
+    std::stringstream text;
+    text << std::ifstream(path).rdbuf();
+    std::string s = text.str();
+    const auto at = s.find("\"standalone\"");
+    ASSERT_NE(at, std::string::npos);
+    std::ofstream(path) << s.replace(at, 12, "\"client\"");
+    EXPECT_FALSE(loadConfig(d.str()).network.client);
+}
+
 TEST(Config, UserSettingsRoundTrip) {
     test::TempDir d;
     copyConfig(d);

@@ -106,6 +106,8 @@ void validateSimulation(const SimulationSettings& settings);
 // Salva in application.json i soli parametri modificabili dall'interfaccia,
 // preservando il resto del file.
 void saveUserSettings(const AppConfig& config);
+// Scrive in machines.json protocollo e nodi OPC UA di una macchina, preservando il resto.
+void saveOpcUaMapping(const std::string& directory, int machineId, const OpcUaMapping& mapping);
 // Salva modalita' e indirizzo del server; valgono dal riavvio. Lancia se i valori non sono validi.
 void saveNetworkSettings(const std::string& directory, const NetworkSettings& network);
 

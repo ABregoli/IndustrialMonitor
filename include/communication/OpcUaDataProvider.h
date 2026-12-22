@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -23,6 +24,12 @@ public:
     void disconnect() override;
     AcquisitionSnapshot read() override;
 
+    // Stringa vuota se la mappatura e' completa e ben scritta.
+    static std::string validate(const OpcUaMapping& m);
+    // Valori del PLC per ogni stato, scritti come "1, 5". Nessun valore = codifica di MachineStatus.
+    using StatusCodes = std::array<std::string, kStatusCount>;
+    static StatusCodes statusCodes(const std::map<int, MachineStatus>& map);
+    static std::map<int, MachineStatus> parseStatusCodes(const StatusCodes& codes, std::string& error);
     // Nodi della macchina nell'ordine atteso da decode().
     static std::vector<std::string> nodes(const OpcUaMapping& m);
     // Lancia std::runtime_error se manca un dato indispensabile.

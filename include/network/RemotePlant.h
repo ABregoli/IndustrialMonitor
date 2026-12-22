@@ -65,6 +65,10 @@ public:
     void requestAlarmPage(const AlarmQuery& query, std::function<void(AlarmPage)> done) override;
     void requestReport(ReportType type, const FilterState& filter, bool pdf, const std::string& path, FileCallback done) override;
     void backupDatabase(const std::string& path, FileCallback done) override;
+    void requestMappings(MappingsCallback done) override;
+    void browsePlc(const std::string& endpoint, const std::string& parent, NodesCallback done) override;
+    void readPlc(const std::string& endpoint, const std::vector<std::string>& nodes, ValuesCallback done) override;
+    void saveMapping(int machineId, const OpcUaMapping& mapping, std::function<void(const std::string& error)> done) override;
     std::string exportDirectory() const override;
     std::string databasePath(RunMode mode) const override;
 
@@ -75,6 +79,7 @@ public:
 private:
     template <typename... T> std::string call(wire::Message type, const T&... args);
     template <typename... T> void command(wire::Message type, T... args);
+    template <typename R, typename... T> void query(std::function<void(R, const std::string&)> done, wire::Message type, T... args);
     void poll();
     bool reconnect();
     void fetchConfig();

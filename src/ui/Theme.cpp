@@ -210,6 +210,10 @@ void drawIcon(Icon icon, int cx, int cy, Fl_Color c) {
         case Icon::Menu:
             for (int i = -1; i <= 1; ++i) fl_line(cx - 7, cy + i * 5, cx + 7, cy + i * 5);
             break;
+        case Icon::Plug:  // due nodi collegati
+            fl_rect(cx - 8, cy - 7, 6, 6); fl_rect(cx + 3, cy + 2, 6, 6);
+            fl_line(cx - 2, cy - 4, cx + 6, cy - 4); fl_line(cx + 6, cy - 4, cx + 6, cy + 2);
+            break;
         case Icon::User:
             fl_arc(cx - 4, cy - 8, 8, 8, 0, 360);
             fl_arc(cx - 7, cy + 2, 14, 13, 0, 180);

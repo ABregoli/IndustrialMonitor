@@ -1,4 +1,6 @@
 #pragma once
+#include <process.h>
+
 #include <filesystem>
 #include <functional>
 #include <mutex>
@@ -17,7 +19,7 @@ class TempDir {
 public:
     TempDir() {
         static int counter = 0;
-        path_ = std::filesystem::temp_directory_path() / ("im_test_" + std::to_string(timeutil::now()) + "_" + std::to_string(++counter));
+        path_ = std::filesystem::temp_directory_path() / ("im_test_" + std::to_string(_getpid()) + "_" + std::to_string(timeutil::now()) + "_" + std::to_string(++counter));
         std::filesystem::create_directories(path_);
     }
     ~TempDir() { std::error_code ec; std::filesystem::remove_all(path_, ec); }

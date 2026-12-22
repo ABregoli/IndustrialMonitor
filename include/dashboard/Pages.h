@@ -209,6 +209,61 @@ private:
     ui::CustomButton* open_;
 };
 
+// Collega le variabili OPC UA di un PLC ai dati di una macchina.
+class MappingPage : public Page {
+public:
+    explicit MappingPage(UiContext& ctx);
+    ~MappingPage() override;
+    void onShow() override;
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    struct Draft {
+        MachineMapping saved;  // con le modifiche in corso
+        std::array<std::string, kStatusCount> codes;
+        bool dirty = false;
+    };
+    static void onTimer(void* data);
+    Draft* draft();
+    int fieldCount();
+    std::string* selectedNode();
+    std::string fieldLabel(int index);
+    void load();
+    void selectMachine(int id);
+    void selectField(int index);
+    void clearField();
+    void connectPlc();
+    void open(const std::string& address);  // cartella in cima a stack_
+    void back();
+    void pick(std::size_t index);
+    void changed();
+    void refreshValues();
+    void showStatus();
+    void showNodes();
+    void showFields();
+    void save();
+
+    ui::CustomCard *plcCard_, *nodesCard_, *fieldsCard_, *codesCard_;
+    ui::CustomChoice *machine_, *alarm_;
+    ui::CustomInput *endpoint_, *search_, *node_;
+    ui::CustomButton *connect_, *save_, *back_, *clear_, *addAlarm_;
+    ui::Label *status_, *path_, *hint_, *codesHint_;
+    ui::CustomTable *nodes_, *fields_;
+    std::array<ui::Label*, kStatusCount> codeLabels_{};
+    std::array<ui::CustomInput*, kStatusCount> codes_{};
+
+    std::vector<Draft> drafts_;
+    int machineId_ = 0, field_ = 0;
+    std::string connected_;  // vuoto = non collegato
+    std::vector<std::pair<std::string, std::string>> stack_{{"", "PLC"}};  // nodo e nome delle cartelle aperte
+    std::vector<OpcUaClient::Node> list_;
+    std::map<std::string, OpcUaClient::Value> fieldValues_;
+    int generation_ = 0;  // scarta le risposte superate
+    bool reading_ = false;
+};
+
 class SettingsPage : public Page {
 public:
     explicit SettingsPage(UiContext& ctx);

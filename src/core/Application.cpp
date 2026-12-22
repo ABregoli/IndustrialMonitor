@@ -58,6 +58,7 @@ void Application::stop() {
     abort_ = true;
     ready_ = false;
     lifecycle_.stop(false);
+    explorer_.stop();
     stopPipeline();
     statistics_.stop(false);
     read_ = {};
@@ -120,25 +121,27 @@ std::unique_ptr<IDataProvider> Application::createLiveProvider(const AppConfig& 
 
     std::vector<std::unique_ptr<IDataProvider>> providers;
     if (!modbus.empty()) providers.push_back(std::make_unique<ModbusDataProvider>(std::move(modbus), c.liveTimeoutMs));
-    if (!opcua.empty()) {
-        OpcUaClient::Options o;
-        o.timeoutMs = c.liveTimeoutMs;
-        o.securityMode = c.opcua.securityMode;
-        o.securityPolicy = c.opcua.securityPolicy;
-        o.pkiDirectory = pathToUtf8(pathFromUtf8(baseDirectory_) / pathFromUtf8(c.opcua.pkiPath));
-        o.username = c.opcua.username;
-        if (!o.username.empty()) {
-            char* password = nullptr;
-            std::size_t size = 0;
-            if (_dupenv_s(&password, &size, c.opcua.passwordVariable.c_str()) != 0 || !password)
-                throw std::runtime_error("OPC UA: password assente, impostare la variabile d'ambiente " + c.opcua.passwordVariable);
-            o.password = password;
-            std::free(password);
-        }
-        providers.push_back(std::make_unique<OpcUaDataProvider>(std::move(opcua), std::move(o)));
-    }
+    if (!opcua.empty()) providers.push_back(std::make_unique<OpcUaDataProvider>(std::move(opcua), opcUaOptions(c)));
     if (providers.size() == 1) return std::move(providers.front());
     return std::make_unique<CompositeDataProvider>(std::move(providers));
+}
+
+OpcUaClient::Options Application::opcUaOptions(const AppConfig& c) const {
+    OpcUaClient::Options o;
+    o.timeoutMs = c.liveTimeoutMs;
+    o.securityMode = c.opcua.securityMode;
+    o.securityPolicy = c.opcua.securityPolicy;
+    o.pkiDirectory = pathToUtf8(pathFromUtf8(baseDirectory_) / pathFromUtf8(c.opcua.pkiPath));
+    o.username = c.opcua.username;
+    if (!o.username.empty()) {
+        char* password = nullptr;
+        std::size_t size = 0;
+        if (_dupenv_s(&password, &size, c.opcua.passwordVariable.c_str()) != 0 || !password)
+            throw std::runtime_error("OPC UA: password assente, impostare la variabile d'ambiente " + c.opcua.passwordVariable);
+        o.password = password;
+        std::free(password);
+    }
+    return o;
 }
 
 void Application::startPipeline() {
@@ -380,6 +383,54 @@ void Application::backupDatabase(const std::string& path, FileCallback done) {
             }
             ui_.post([done, path, error] { done(path, error); });
         });
+    });
+}
+
+// ---- Variabili dei PLC --------------------------------------------------------
+
+void Application::requestMappings(MappingsCallback done) {
+    std::vector<MachineMapping> out;
+    {
+        std::lock_guard lock(configMutex_);
+        for (const auto& m : base_.machines) out.push_back({m.id, m.code + " " + m.name, base_.protocolOf(m) == "opc_ua", m.opcua});
+    }
+    ui_.post([done = std::move(done), out = std::move(out)] { done(out, ""); });
+}
+
+void Application::browsePlc(const std::string& endpoint, const std::string& parent, NodesCallback done) {
+    explorer_.browse(endpoint, parent, [this, done = std::move(done)](std::vector<OpcUaClient::Node> nodes, const std::string& error) {
+        ui_.post([done, nodes = std::move(nodes), error] { done(nodes, error); });
+    });
+}
+
+void Application::readPlc(const std::string& endpoint, const std::vector<std::string>& nodes, ValuesCallback done) {
+    explorer_.read(endpoint, nodes, [this, done = std::move(done)](std::vector<OpcUaClient::Value> values, const std::string& error) {
+        ui_.post([done, values = std::move(values), error] { done(values, error); });
+    });
+}
+
+void Application::saveMapping(int machineId, const OpcUaMapping& mapping, std::function<void(const std::string&)> done) {
+    lifecycle_.submit([this, machineId, mapping, done = std::move(done)] {
+        std::string error = OpcUaDataProvider::validate(mapping);
+        if (error.empty()) {
+            try {
+                saveOpcUaMapping(config()->directory, machineId, mapping);
+            } catch (const std::exception& e) {
+                error = e.what();
+            }
+        }
+        if (error.empty()) {
+            log::info("opcua", "mappatura salvata macchina={} nodi={}", machineId, OpcUaDataProvider::nodes(mapping).size());
+            const bool live = config()->mode == RunMode::Live;
+            if (live) stopPipeline();
+            updateBase([&](AppConfig& c) {
+                for (auto& m : c.machines) if (m.id == machineId) { m.protocol = "opc_ua"; m.opcua = mapping; }
+            });
+            if (live) startPipeline();
+        } else {
+            log::warn("opcua", "mappatura non salvata macchina={} errore={}", machineId, error);
+        }
+        ui_.post([done, error] { done(error); });
     });
 }
 

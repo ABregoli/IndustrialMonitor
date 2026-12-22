@@ -1,6 +1,7 @@
 #include "communication/OpcUaDataProvider.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <stdexcept>
 
@@ -29,25 +30,61 @@ double optional(const OpcUaClient::Value& v) { return v.error.empty() && v.numbe
 int integer(double v) { return std::abs(v) <= 2147483647.0 ? static_cast<int>(v) : -1; }
 }  // namespace
 
+std::string OpcUaDataProvider::validate(const OpcUaMapping& o) {
+    if (!o.endpointUrl.starts_with("opc.tcp://") || o.endpointUrl.size() == 10) return "endpointUrl deve avere la forma opc.tcp://host:porta";
+    if (o.status.empty()) return "manca il nodo status";
+    if (int(!o.total.empty()) + int(!o.good.empty()) + int(!o.scrap.empty()) < 2) return "servono almeno due nodi fra total, good e scrap";
+    for (const auto& a : o.alarms) if (a.node.empty()) return "allarme senza nodo";
+    for (const auto& n : nodes(o)) if (!n.empty() && !OpcUaClient::validNode(n)) return "nodo '" + n + "' non valido";
+    return {};
+}
+
 OpcUaDataProvider::OpcUaDataProvider(std::vector<MachineConfig> machines, OpcUaClient::Options options) {
     for (auto& m : machines) {
         const auto& o = m.opcua;
-        const auto fail = [&](const std::string& what) { throw std::runtime_error("machines.json, " + m.code + ".opcua: " + what); };
-        if (!o.endpointUrl.starts_with("opc.tcp://") || o.endpointUrl.size() == 10) fail("endpointUrl deve avere la forma opc.tcp://host:porta");
-        if (o.status.empty()) fail("manca il nodo status");
-        if (int(!o.total.empty()) + int(!o.good.empty()) + int(!o.scrap.empty()) < 2) fail("servono almeno due nodi fra total, good e scrap");
-        for (const auto& a : o.alarms)
-            if (a.node.empty()) fail("allarme senza nodo");
+        if (const auto error = validate(o); !error.empty()) throw std::runtime_error("machines.json, " + m.code + ".opcua: " + error);
         const auto wanted = nodes(o);
-        for (const auto& n : wanted)
-            if (!n.empty() && !OpcUaClient::validNode(n)) fail("nodo '" + n + "' non valido");
-
         auto& e = endpoints_[o.endpointUrl];
         if (!e.client) e.client = std::make_unique<OpcUaClient>(o.endpointUrl, options);
         const std::size_t first = e.nodes.size();
         e.nodes.insert(e.nodes.end(), wanted.begin(), wanted.end());
         e.machines.push_back({std::move(m), first, {}});
     }
+}
+
+OpcUaDataProvider::StatusCodes OpcUaDataProvider::statusCodes(const std::map<int, MachineStatus>& map) {
+    StatusCodes out;
+    if (map.empty()) for (std::size_t i = 0; i < out.size(); ++i) out[i] = std::to_string(i);
+    for (const auto& [value, status] : map) {
+        auto& s = out[static_cast<std::size_t>(status)];
+        s += (s.empty() ? "" : ", ") + std::to_string(value);
+    }
+    return out;
+}
+
+std::map<int, MachineStatus> OpcUaDataProvider::parseStatusCodes(const StatusCodes& codes, std::string& error) {
+    std::map<int, MachineStatus> out;
+    error.clear();
+    for (std::size_t i = 0; i < codes.size(); ++i) {
+        const auto status = static_cast<MachineStatus>(i);
+        const char *p = codes[i].data(), *end = p + codes[i].size();
+        while (p < end) {
+            if (*p == ' ' || *p == ',' || *p == ';') { ++p; continue; }
+            int value = 0;
+            const auto [next, code] = std::from_chars(p, end, value);
+            if (code != std::errc() || (next < end && *next != ' ' && *next != ',' && *next != ';')) {
+                error = "stato " + std::string(toString(status)) + ": scrivere solo numeri interi separati da virgola";
+                return {};
+            }
+            if (const auto [it, added] = out.emplace(value, status); !added && it->second != status) {
+                error = "il valore " + std::to_string(value) + " è assegnato sia a " + std::string(toString(it->second)) + " sia a " + std::string(toString(status));
+                return {};
+            }
+            p = next;
+        }
+    }
+    if (out.empty()) for (int i = 0; i < kStatusCount; ++i) out[i] = static_cast<MachineStatus>(i);
+    return out;
 }
 
 std::vector<std::string> OpcUaDataProvider::nodes(const OpcUaMapping& m) {

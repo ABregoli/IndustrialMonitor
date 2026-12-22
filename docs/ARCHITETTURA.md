@@ -76,7 +76,7 @@ flowchart TD
 | `oee` | formula OEE, perdite, calendario turni |
 | `machines`, `production`, `alarms` | transizioni di stato, conteggi, ciclo di vita e statistiche degli allarmi |
 | `database` | SQLite, migrazioni, query, scrittore |
-| `communication` | `IDataProvider`, servizio di acquisizione, Modbus TCP, OPC UA, unione di più sorgenti (`CompositeDataProvider`) |
+| `communication` | `IDataProvider`, servizio di acquisizione, Modbus TCP, OPC UA, esplorazione dei nodi per la mappatura (`PlcExplorer`), unione di più sorgenti (`CompositeDataProvider`) |
 | `auth` | utenti, ruoli, chiavi derivate, blocco dopo errori ripetuti |
 | `network` | canale TLS, protocollo, `PlantServer`, `RemotePlant`, scelta fra server e chiave locale (`SignIn`) |
 | `simulator` | modello stocastico riproducibile |

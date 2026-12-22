@@ -81,7 +81,8 @@ const T* findById(const std::vector<T>& v, int id) {
 
 void validateNetwork(const NetworkSettings& n) {
     const std::string f = "application.json";
-    if (n.server.empty() || n.server.size() > 253) fail(f, "network.server mancante");
+    if (n.client && n.server.empty()) fail(f, "indicare il nome o l'indirizzo del server");
+    if (n.server.size() > 253) fail(f, "network.server troppo lungo");
     requireRange(n.port, 1, 65535, f, "network.port");
     requireRange(n.maxClients, 1, 500, f, "network.maxClients");
     requireRange(n.offlineDays, 1, 3650, f, "network.offlineDays");
@@ -167,8 +168,9 @@ void loadApplication(AppConfig& c, const json& j) {
     auto& n = c.network;
     const std::string role = net.value("mode", "standalone");
     requireOneOf(role, {"standalone", "client"}, f, "network.mode");
-    n.client = role == "client";
     n.server = net.value("server", n.server);
+    if (n.server.find_first_not_of(" \t") == std::string::npos) n.server.clear();
+    n.client = role == "client" && !n.server.empty();  // senza un server indicato il PC lavora da solo
     n.port = net.value("port", n.port);
     n.bindAddress = net.value("bindAddress", n.bindAddress);
     n.maxClients = net.value("maxClients", n.maxClients);
@@ -285,15 +287,15 @@ MachineConfig parseMachine(const json& x) {
 
 // Scrittura su file temporaneo e sostituzione: un'interruzione non lascia
 // una configurazione troncata.
-void writeApplication(const std::string& directory, const ordered_json& j) {
-    const auto target = pathFromUtf8(directory) / "application.json";
+void writeJson(const std::string& directory, const std::string& name, const ordered_json& j) {
+    const auto target = pathFromUtf8(directory) / name;
     auto temp = target;
     temp += ".tmp";
     {
         std::ofstream out(temp, std::ios::binary);
         out << j.dump(2) << '\n';
         out.close();
-        if (!out) throw std::runtime_error("Impossibile salvare application.json");
+        if (!out) throw std::runtime_error("Impossibile salvare " + name);
     }
     std::filesystem::rename(temp, target);
 }
@@ -420,7 +422,7 @@ void saveUserSettings(const AppConfig& c) {
     s["alarmRateMultiplier"] = c.simulation.alarmRateMultiplier;
     s["stopDurationMultiplier"] = c.simulation.stopDurationMultiplier;
     s["scrapRateMultiplier"] = c.simulation.scrapRateMultiplier;
-    writeApplication(c.directory, j);
+    writeJson(c.directory, "application.json", j);
 }
 
 void saveNetworkSettings(const std::string& directory, const NetworkSettings& n) {
@@ -430,7 +432,35 @@ void saveNetworkSettings(const std::string& directory, const NetworkSettings& n)
     net["mode"] = n.client ? "client" : "standalone";
     net["server"] = n.server;
     net["port"] = n.port;
-    writeApplication(directory, j);
+    writeJson(directory, "application.json", j);
+}
+
+void saveOpcUaMapping(const std::string& directory, int machineId, const OpcUaMapping& m) {
+    const std::string f = "machines.json";
+    auto root = readJson<ordered_json>(directory, f);
+    guarded(f, [&] {
+        for (auto& x : root.at("machines")) {
+            if (x.at("id") != machineId) continue;
+            x["protocol"] = "opc_ua";
+            auto& o = x["opcua"];
+            o["endpointUrl"] = m.endpointUrl;
+            auto nodes = ordered_json::object();
+            for (const auto& [name, node] : {std::pair{"status", &m.status}, {"reason", &m.reason}, {"total", &m.total}, {"good", &m.good}, {"scrap", &m.scrap}, {"speed", &m.speed}, {"cycle", &m.cycle}})
+                if (!node->empty()) nodes[name] = *node;
+            o["nodes"] = std::move(nodes);
+            o.erase("statusMap");
+            for (const auto& [value, status] : m.statusMap) o["statusMap"][std::to_string(value)] = std::string(toString(status));
+            o.erase("alarms");
+            for (const auto& a : m.alarms) {
+                ordered_json alarm{{"node", a.node}};
+                if (a.code) alarm["code"] = a.code;
+                o["alarms"].push_back(std::move(alarm));
+            }
+            return;
+        }
+        fail(f, "macchina " + std::to_string(machineId) + " inesistente");
+    });
+    writeJson(directory, f, root);
 }
 
 }  // namespace im

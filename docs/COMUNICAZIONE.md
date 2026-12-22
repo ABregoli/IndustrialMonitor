@@ -1,5 +1,20 @@
 # Comunicazione e dati reali
 
+## Mappare le variabili OPC UA dal programma
+
+Pagina "Variabili PLC", per manutentori e amministratori:
+
+1. Scegliere la macchina, scrivere l'indirizzo del PLC (`opc.tcp://192.168.0.10:4840`) e premere Collega.
+2. A sinistra aprire le cartelle del PLC. I valori si aggiornano ogni 2 secondi, utile per riconoscere la variabile giusta.
+3. A destra scegliere il dato (stato, pezzi totali...) e fare clic sulla variabile a sinistra: il programma passa da solo al dato successivo. Servono lo stato e almeno due contatori fra totali, buoni e scartati.
+4. Per ogni allarme premere "Aggiungi allarme", scegliere la variabile e indicare quale allarme segnala.
+5. In basso scrivere quale valore del PLC corrisponde a ogni stato. Più valori si separano con la virgola.
+6. Salvare. In LIVE la nuova mappatura è usata subito, altrimenti dal passaggio a LIVE.
+
+Un nodo non visibile nell'elenco si può scrivere a mano nel campo sotto la tabella. Una cartella mostra al massimo 2000 elementi. La pagina scrive in `config/machines.json`, descritto sotto; con la versione server-client, in quello del server. La pagina riguarda OPC UA: i registri Modbus si configurano nel file.
+
+Per provarla senza PLC, dopo la compilazione: `build\vs2022\tests\Release\opcua_demo_server.exe` avvia un PLC simulato su `opc.tcp://127.0.0.1:4840`.
+
 ## Passare a LIVE
 
 1. In `config/application.json`, `live.protocol` indica il protocollo predefinito: `modbus_tcp` oppure `opc_ua`.

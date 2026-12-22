@@ -19,3 +19,9 @@ im_test(integration_tests
 im_test(gui_tests
   SOURCES integration/ChartWidgetTests.cpp
   LIBS im::charts)
+
+# PLC simulato per provare a mano la pagina "Variabili PLC": opcua_demo_server [porta]
+add_executable(opcua_demo_server integration/OpcUaDemoServer.cpp)
+target_link_libraries(opcua_demo_server PRIVATE GTest::gtest ws2_32 open62541::open62541)
+target_compile_options(opcua_demo_server PRIVATE /W4 /permissive- /utf-8)
+set_target_properties(opcua_demo_server PROPERTIES FOLDER "Tests")
