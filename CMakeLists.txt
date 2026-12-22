@@ -19,6 +19,27 @@ include(Dependencies)
 include(EmbedMigrations)
 include(Modules)
 
+add_executable(IndustrialMonitor WIN32 main.cpp resources/app.rc)
+target_link_libraries(IndustrialMonitor PRIVATE im::dashboard)
+target_compile_definitions(IndustrialMonitor PRIVATE IM_VERSION="${PROJECT_VERSION}")
+target_compile_options(IndustrialMonitor PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive->)
+target_link_options(IndustrialMonitor PRIVATE /ENTRY:mainCRTStartup)
+set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT IndustrialMonitor)
+
+# Configurazione e temi accanto all'eseguibile. I file di configurazione gia'
+# presenti non vengono sovrascritti: contengono le modifiche dell'utente.
+add_custom_command(TARGET IndustrialMonitor POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_SOURCE_DIR} -DTARGET=$<TARGET_FILE_DIR:IndustrialMonitor> -P ${CMAKE_SOURCE_DIR}/cmake/CopyRuntimeFiles.cmake
+  VERBATIM)
+
+install(TARGETS IndustrialMonitor RUNTIME DESTINATION .)
+install(DIRECTORY config DESTINATION .)
+install(DIRECTORY resources/themes DESTINATION resources)
+set(CPACK_GENERATOR ZIP)
+set(CPACK_PACKAGE_NAME IndustrialMonitor)
+set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_BINARY_DIR};IndustrialMonitor;ALL;/")
+include(CPack)
+
 if(IM_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)

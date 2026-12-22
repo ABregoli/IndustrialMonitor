@@ -1,0 +1,8 @@
+file(COPY "${SOURCE}/resources/themes" DESTINATION "${TARGET}/resources")
+file(GLOB files "${SOURCE}/config/*.json")
+foreach(file IN LISTS files)
+  get_filename_component(name "${file}" NAME)
+  if(NOT EXISTS "${TARGET}/config/${name}")
+    file(COPY "${file}" DESTINATION "${TARGET}/config")
+  endif()
+endforeach()

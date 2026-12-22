@@ -1,6 +1,6 @@
 {
   "alarms": [
-    { "code": 101, "description": "Pressa: sovraccarico motore principale", "category": "Elettrico",   "severity": "Critical",    "causesStop": true,  "weight": 5,  "meanDurationSec": 900 },
+    { "code": 101, "description": "Sovraccarico motore principale",         "category": "Elettrico",   "severity": "Critical",    "causesStop": true,  "weight": 5,  "meanDurationSec": 900 },
     { "code": 102, "description": "Pressione idraulica bassa",              "category": "Idraulico",   "severity": "High",        "causesStop": true,  "weight": 9,  "meanDurationSec": 540 },
     { "code": 103, "description": "Temperatura cuscinetto elevata",         "category": "Meccanico",   "severity": "High",        "causesStop": false, "weight": 7,  "meanDurationSec": 1100 },
     { "code": 104, "description": "Pressione aria insufficiente",           "category": "Pneumatico",  "severity": "Medium",      "causesStop": true,  "weight": 10, "meanDurationSec": 300 },
@@ -11,7 +11,7 @@
     { "code": 109, "description": "Livello lubrificante basso",             "category": "Manutenzione","severity": "Low",         "causesStop": false, "weight": 8,  "meanDurationSec": 1500 },
     { "code": 110, "description": "Vibrazione anomala",                     "category": "Meccanico",   "severity": "Medium",      "causesStop": false, "weight": 9,  "meanDurationSec": 900 },
     { "code": 111, "description": "Azionamento: errore di inseguimento",    "category": "Elettrico",   "severity": "High",        "causesStop": true,  "weight": 6,  "meanDurationSec": 480 },
-    { "code": 112, "description": "Visione: scarti consecutivi oltre limite","category": "Qualità",    "severity": "Medium",      "causesStop": false, "weight": 11, "meanDurationSec": 420 },
+    { "code": 112, "description": "Scarti consecutivi oltre limite",        "category": "Qualità",    "severity": "Medium",      "causesStop": false, "weight": 11, "meanDurationSec": 420 },
     { "code": 113, "description": "Magazzino materiale in esaurimento",     "category": "Materiale",   "severity": "Low",         "causesStop": false, "weight": 14, "meanDurationSec": 480 },
     { "code": 114, "description": "Filtro da sostituire",                   "category": "Manutenzione","severity": "Information", "causesStop": false, "weight": 6,  "meanDurationSec": 1800 },
     { "code": 115, "description": "Utensile a fine vita",                   "category": "Manutenzione","severity": "Low",         "causesStop": false, "weight": 7,  "meanDurationSec": 1200 },

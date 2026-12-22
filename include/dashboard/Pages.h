@@ -1,0 +1,237 @@
+#pragma once
+#include <array>
+#include <map>
+
+#include "dashboard/Page.h"
+#include "dashboard/Presenter.h"
+
+namespace im::dashboard {
+
+// I quattro indicatori OEE con confronto fra turni e fra periodi.
+struct KpiRow {
+    std::array<ui::KpiCard*, 4> cards{};
+    void create(Fl_Group& parent);
+    void update(const AnalyticsResult& r, const AppConfig& c);
+    std::vector<std::pair<Fl_Widget*, double>> items() const;
+};
+
+class MachineCard : public ui::CustomCard {
+public:
+    MachineCard(const MachineConfig& config, std::function<void(int)> open);
+    void set(const MachineLive& live, double good, double warning);
+    int handle(int event) override;
+
+protected:
+    void drawContent() override;
+
+private:
+    MachineConfig config_;
+    MachineLive live_;
+    double good_ = .85, warning_ = .65;
+    std::function<void(int)> open_;
+    bool hot_ = false;
+};
+
+class InsightsCard : public ui::CustomCard {
+public:
+    InsightsCard(std::function<void(int machineId)> select);
+    void set(const std::vector<Insight>& insights);
+    int handle(int event) override;
+
+protected:
+    void drawContent() override;
+
+private:
+    std::vector<Insight> insights_;
+    std::function<void(int)> select_;
+    int rowHeight() const;
+};
+
+class DashboardPage : public Page {
+public:
+    explicit DashboardPage(UiContext& ctx);
+    void onSnapshot(const PlantSnapshot& s) override;
+    void onAnalytics(const AnalyticsResult& r) override;
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    KpiRow kpi_;
+    std::array<ui::StatTile*, 9> tiles_{};
+    std::vector<MachineCard*> machines_;
+    std::vector<int> machineIds_;
+    charts::LineChart *trend_, *production_;
+    charts::BarChart* comparison_;
+    charts::PieChart* losses_;
+    InsightsCard* insights_;
+};
+
+class MachinesPage : public Page {
+public:
+    explicit MachinesPage(UiContext& ctx);
+    void onSnapshot(const PlantSnapshot& s) override;
+    void onAnalytics(const AnalyticsResult& r) override;
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    void updateVisibility();
+    int machineId() const { return ctx_.filters.state().machineId; }
+
+    ui::CustomButton* back_;
+    ui::CustomTable* table_;
+    ui::CustomCard* tableCard_;
+    ui::CustomCard* info_;
+    ui::StatusIndicator* status_;
+    ui::Label* infoText_;
+    KpiRow kpi_;
+    std::array<ui::StatTile*, 8> tiles_{};
+    charts::BarChart *comparison_, *stops_;
+    charts::LineChart *trend_, *production_, *speed_, *cycle_;
+    charts::PieChart *states_, *losses_;
+    charts::TimelineChart *stopTimeline_, *alarmTimeline_;
+    int shown_ = -1;
+};
+
+class LineCard : public ui::CustomCard {
+public:
+    LineCard(const LineConfig& config, std::function<void(int)> select);
+    void setLive(const PlantSnapshot& s, const AppConfig& c);
+    void setAnalytics(const AnalyticsResult& r, const AppConfig& c);
+    int handle(int event) override;
+    int id() const { return config_.id; }
+
+protected:
+    void drawContent() override;
+
+private:
+    LineConfig config_;
+    std::function<void(int)> select_;
+    std::array<int, kStatusCount> counts_{};
+    int machines_ = 0;
+    OeeSums sums_;
+    StopStat stops_;
+    Fl_Color level_ = 0;
+    bool selected_ = false;
+};
+
+class LinesPage : public Page {
+public:
+    explicit LinesPage(UiContext& ctx);
+    void onSnapshot(const PlantSnapshot& s) override;
+    void onAnalytics(const AnalyticsResult& r) override;
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    std::vector<LineCard*> cards_;
+    charts::BarChart *comparison_, *production_, *stops_;
+    charts::LineChart* trend_;
+};
+
+class OeePage : public Page {
+public:
+    explicit OeePage(UiContext& ctx);
+    void onAnalytics(const AnalyticsResult& r) override;
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    std::array<ui::StatTile*, 6> periods_{};
+    charts::LineChart *trend_, *production_;
+    charts::BarChart *machines_, *lines_, *shifts_;
+    charts::PieChart* losses_;
+    InsightsCard* insights_;
+};
+
+class AlarmsPage : public Page {
+public:
+    explicit AlarmsPage(UiContext& ctx);
+    void onAnalytics(const AnalyticsResult& r) override;
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    std::array<ui::StatTile*, 8> tiles_{};
+    charts::BarChart *top_, *machines_, *categories_, *shifts_, *hours_;
+    charts::PieChart* severity_;
+    charts::HeatmapChart* heatmap_;
+    charts::TimelineChart* timeline_;
+    charts::LineChart *mttr_, *mtbf_;
+    ui::CustomCard* tableCard_;
+    ui::CustomTable* table_;
+};
+
+class EventsPage : public Page {
+public:
+    explicit EventsPage(UiContext& ctx);
+    void onAnalytics(const AnalyticsResult& r) override;
+    void onShow() override { refresh(); }
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    static constexpr int kPageSize = 50;
+    void refresh();
+    void show(const AlarmPage& page);
+    void restart() { offset_ = 0; refresh(); }
+
+    ui::CustomCard* card_;
+    ui::CustomInput* search_;
+    ui::CustomChoice *severity_, *state_, *operator_;
+    ui::CustomButton *acknowledge_, *previous_, *next_;
+    ui::Label* counter_;
+    ui::CustomTable* table_;
+    AlarmQuery query_;
+    int offset_ = 0, total_ = 0;
+    std::vector<AlarmEvent> events_;
+};
+
+class ReportsPage : public Page {
+public:
+    explicit ReportsPage(UiContext& ctx);
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    void create(ReportType type, bool pdf);
+    struct Entry { ui::CustomCard* card; ui::Label* text; ui::CustomButton *pdf, *csv; };
+    std::vector<Entry> entries_;
+    ui::CustomCard* folderCard_;
+    ui::Label* folder_;
+    ui::CustomButton* open_;
+};
+
+class SettingsPage : public Page {
+public:
+    explicit SettingsPage(UiContext& ctx);
+    void onSnapshot(const PlantSnapshot& s) override;
+    void onShow() override { load(); }
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    struct Field { ui::CustomInput* input = nullptr; ui::Label* label = nullptr; double min = 0, max = 0; int decimals = 0; };
+    void load();
+    void applySimulation();
+    void applyThresholds();
+    bool read(Field& f, double& out);
+    void switchMode(RunMode mode);
+
+    ui::CustomCard *modeCard_, *simulationCard_, *thresholdCard_, *databaseCard_;
+    ui::CustomButton *simulation_, *live_, *applySim_, *applyThresholds_, *backup_;
+    ui::CustomChoice* scenario_;
+    ui::Label *modeText_, *scenarioLabel_, *databaseText_;
+    std::array<Field, 7> sim_;
+    std::array<Field, 2> thresholds_;
+};
+
+}  // namespace im::dashboard
