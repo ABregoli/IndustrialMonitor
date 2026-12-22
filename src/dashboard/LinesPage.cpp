@@ -85,10 +85,6 @@ void LineCard::drawContent() {
 }
 
 LinesPage::LinesPage(UiContext& ctx) : Page(ctx) {
-    for (const auto& l : ctx.app.config()->lines) {
-        cards_.push_back(new LineCard(l, [this](int id) { ctx_.filters.toggleLine(id); }));
-        add(cards_.back());
-    }
     comparison_ = addChart<charts::BarChart>("Confronto OEE tra linee", Items::Lines, false, charts::BarChart::Orientation::Vertical);
     comparison_->setSortable(true);
     production_ = addChart<charts::BarChart>("Produzione per linea", Items::Lines, false, charts::BarChart::Orientation::Vertical);
@@ -96,12 +92,27 @@ LinesPage::LinesPage(UiContext& ctx) : Page(ctx) {
     trend_ = addChart<charts::LineChart>("Andamento OEE della selezione", Items::None, true);
 }
 
+void LinesPage::rebuildCards() {
+    const auto c = ctx_.app.config();
+    if (c == config_) return;
+    config_ = c;
+    for (auto* card : cards_) { remove(card); Fl::delete_widget(card); }
+    cards_.clear();
+    for (const auto& l : c->lines) {
+        cards_.push_back(new LineCard(l, [this](int id) { ctx_.filters.toggleLine(id); }));
+        add(cards_.back());
+    }
+    relayout();
+}
+
 void LinesPage::onSnapshot(const PlantSnapshot& s) {
+    rebuildCards();
     const auto c = ctx_.app.config();
     for (auto* card : cards_) card->setLive(s, *c);
 }
 
 void LinesPage::onAnalytics(const AnalyticsResult& r) {
+    rebuildCards();
     const auto c = ctx_.app.config();
     for (auto* card : cards_) card->setAnalytics(r, *c);
     showOeeComparison(*comparison_, r, *c, GroupBy::Line);

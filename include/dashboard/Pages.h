@@ -62,6 +62,7 @@ private:
     std::array<ui::StatTile*, 9> tiles_{};
     std::vector<MachineCard*> machines_;
     std::vector<int> machineIds_;
+    std::shared_ptr<const AppConfig> config_;  // quella delle schede mostrate
     charts::LineChart *trend_, *production_;
     charts::BarChart* comparison_;
     charts::PieChart* losses_;
@@ -128,7 +129,9 @@ protected:
     int layoutContent(int x, int y, int w, int h) override;
 
 private:
+    void rebuildCards();
     std::vector<LineCard*> cards_;
+    std::shared_ptr<const AppConfig> config_;
     charts::BarChart *comparison_, *production_, *stops_;
     charts::LineChart* trend_;
 };
@@ -297,6 +300,67 @@ private:
     ui::Label *modeText_, *scenarioLabel_, *databaseText_, *networkText_;
     std::array<Field, 7> sim_;
     std::array<Field, 2> thresholds_;
+};
+
+// Macchine, linee, allarmi, turni, operatori e dati generali: solo amministratori.
+class SetupPage : public Page {
+public:
+    explicit SetupPage(UiContext& ctx);
+    void onShow() override;
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    enum Section : int { Machines, Lines, Alarms, Shifts, Operators, General, kSections };
+    class DayPicker;
+    // load porta il valore dall'elemento in modifica al campo, store viceversa (falso = non valido).
+    struct Field { ui::Label* label; Fl_Widget* widget; std::function<void()> load; std::function<bool()> store; };
+
+    void field(Section s, const char* label, Fl_Widget* widget, std::function<void()> load, std::function<bool()> store);
+    ui::CustomInput* input(const char* placeholder);
+    void text(Section s, const char* label, std::string& target, const char* placeholder = "");
+    template <typename T>
+    Fl_Widget* number(Section s, const char* label, T& target, double min, double max, int decimals = 0, double scale = 1);
+    void choice(Section s, const char* label, std::vector<std::pair<int, std::string>> items, std::function<int()> get, std::function<void(int)> set);
+    void flag(Section s, const char* label, bool& target, const char* yes, const char* no);
+
+    bool discard();  // falso = l'utente vuole conservare le modifiche
+    void load();
+    std::vector<std::int64_t> ids(Section s) const;
+    void showLists();
+    void open(Section s);
+    void edit(std::int64_t id);  // 0 = nuovo
+    void showForm(const std::string& title);
+    std::string freeCode() const;
+    void duplicate();
+    void showModbus();
+    void save();
+    void remove();
+    void send(PlantSetup next, const std::string& done, std::int64_t select, bool newest);
+
+    std::array<ui::CustomButton*, kSections> tabs_{};
+    std::array<ui::CustomTable*, kSections - 1> tables_{};
+    std::array<std::vector<Field>, kSections> fields_;
+    ui::CustomCard *listCard_, *formCard_;
+    ui::Label *denied_, *help_;
+    ui::CustomButton *save_, *new_, *copy_, *remove_;
+    ui::CustomChoice *lineChoice_, *protocolChoice_;
+    std::array<Fl_Widget*, 4> modbus_{};
+
+    PlantSetup setup_;  // come salvata
+    // Elemento in modifica, uno per sezione.
+    MachineSetup machine_;
+    LineConfig line_;
+    AlarmDefinition alarm_;
+    ShiftConfig shift_;
+    OperatorConfig operator_;
+    PlantSetup plant_;
+
+    Section section_ = Machines;
+    std::array<std::int64_t, kSections> selected_{};
+    bool dirty_ = false, newest_ = false;
+    int user_ = -1;
 };
 
 class UsersPage : public Page {

@@ -18,8 +18,9 @@ Ordine seguito: prima il nucleo senza interfaccia (fasi 1, 3, 4, 6, 7 e i motori
 | 12. OPC UA | client open62541, certificati, uso insieme a Modbus | 15 test contro un server OPC UA locale e sulla decodifica, 2 sulla configurazione: qualità dei dati, riconnessione, rinnovo del canale, cifratura, certificati, utente e password |
 | 13. Server e client | server senza GUI, client, utenti con tre ruoli, chiavi locali | 26 test su chiavi, blocchi, ruoli, protocollo, certificato, caduta e ripresa del collegamento, uso senza server; prova reale dei due programmi sullo stesso PC |
 | 14. Mappatura ed EtherNet/IP | pagina "Variabili PLC", client libplctag per i tag Logix, Micro800 e Omron | 12 test contro un PLC Logix simulato: strutture, vettori, bit, programmi, slot errato, elenco malformato, riconnessione, mappatura in locale e attraverso il server; prova reale del programma in LIVE con il PLC simulato |
+| 15. Stabilimento | pagina dell'amministratore per macchine, linee, allarmi, turni, operatori e dati generali | 6 test: salvataggio, id mai riusati, dati errati e scrittura interrotta senza file modificati, uso immediato, ruoli attraverso il server, numeri scritti a mano; prova reale del programma |
 
-Totale: 144 test automatici, superati in Debug e Release.
+Totale: 150 test automatici, superati in Debug e Release.
 
 ## Misure
 

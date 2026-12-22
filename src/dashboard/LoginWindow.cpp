@@ -3,7 +3,6 @@
 #include <windows.h>
 
 #include <FL/Fl.H>
-#include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
 
 #include <chrono>
@@ -131,8 +130,8 @@ void LoginWindow::login() {
     try {
         r = attempt();
         if (r.status == SignInResult::Status::TrustRequired &&
-            fl_choice("Primo collegamento al server %s.\n\nConfrontare questa impronta con quella mostrata sul server:\n\n%s\n\nProseguire solo se coincidono.", "Annulla", "Coincidono", nullptr,
-                      signIn_.address().label().c_str(), r.fingerprint.c_str()) == 1) {
+            ui::confirm("Primo collegamento al server " + signIn_.address().label() + ".\n\nConfrontare questa impronta con quella mostrata sul server:\n\n" + r.fingerprint +
+                            "\n\nProseguire solo se coincidono.", "Coincidono")) {
             signIn_.trust(r.fingerprint);
             r = attempt();
         }

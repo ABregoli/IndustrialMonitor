@@ -189,3 +189,118 @@ TEST(Analytics, BucketsLimitPointCount) {
     for (TimeMs range : {kHour, 8 * kHour, kDay, 7 * kDay, 30 * kDay, 365 * kDay, 3650 * kDay})
         EXPECT_LE(range / analytics::chooseBucket(range), 131) << range;
 }
+
+namespace {
+std::string setupError(const AppConfig& c, const std::function<void(PlantSetup&)>& change) {
+    auto s = setupOf(c);
+    change(s);
+    try { saveSetup(c, s); } catch (const std::exception& e) { return e.what(); }
+    return {};
+}
+std::string fileText(const std::string& path) {
+    std::ifstream in(pathFromUtf8(path), std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+}  // namespace
+
+TEST(Setup, SavesEverythingAndKeepsTheRest) {
+    test::TempDir d;
+    copyConfig(d);
+    PlcMapping map;
+    map.endpointUrl = "opc.tcp://10.0.0.1:4840";
+    map.status = "ns=2;s=S"; map.total = "ns=2;s=T"; map.good = "ns=2;s=G";
+    savePlcMapping(d.str(), 2, map);
+    const auto before = loadConfig(d.str());
+    auto s = setupOf(before);
+    EXPECT_TRUE(s.machines[1].opcua);
+    EXPECT_TRUE(s.machines[1].config.opcua.endpointUrl.empty());  // le variabili non passano da qui
+    s.plantName = "  Officina è  ";
+    s.pollIntervalMs = 700;
+    s.lines.push_back({0, "Linea D", "Nuova"});
+    s.machines[0].config.name = "Pressa nuova";
+    s.machines[0].config.oee.idealCycleSec = 6.543;
+    s.machines[0].config.modbus = {"10.0.0.9", 1502, 7, 100};
+    MachineSetup m = s.machines[0];
+    m.config.id = 0;
+    m.config.code = "X1";
+    s.machines.push_back(m);
+    s.shifts[0].breaks = {{8 * 60, 20}};
+    s.shifts[2].daysMask = 0x1F;
+    s.operators.pop_back();
+    s.alarms[0].severity = AlarmSeverity::Low;
+    const auto next = saveSetup(before, s);
+    const auto read = loadConfig(d.str());
+    for (const auto* c : {&next, &read}) {
+        EXPECT_EQ(c->plantName, "Officina è");
+        EXPECT_EQ(c->pollIntervalMs, 700);
+        EXPECT_EQ(c->lines.back().id, 4);
+        ASSERT_EQ(c->machines.size(), 11u);
+        EXPECT_EQ(c->machines[0].name, "Pressa nuova");
+        EXPECT_DOUBLE_EQ(c->machines[0].oee.idealCycleSec, 6.543);
+        EXPECT_EQ(c->machines[0].modbus.port, 1502);
+        EXPECT_EQ(c->machines[1].protocol, "opc_ua");
+        EXPECT_EQ(c->machines[1].opcua.good, "ns=2;s=G");
+        EXPECT_EQ(c->machines[10].id, 11);
+        EXPECT_EQ(c->simulation.machineCount, 11);  // compare anche nel simulatore
+        EXPECT_EQ(c->shifts[0].breaks.at(0).startMin, 480);
+        EXPECT_EQ(c->shifts[2].daysMask, 0x1Fu);
+        EXPECT_EQ(c->operators.size(), before.operators.size() - 1);
+        EXPECT_EQ(c->alarms[0].severity, AlarmSeverity::Low);
+    }
+}
+
+TEST(Setup, IdsOfRemovedMachinesAreNotReused) {
+    test::TempDir d;
+    copyConfig(d);
+    auto c = loadConfig(d.str());
+    auto s = setupOf(c);
+    const auto last = s.machines.back();
+    s.machines.pop_back();
+    c = saveSetup(c, s);
+    EXPECT_EQ(c.simulation.machineCount, 9);
+    c = loadConfig(d.str());
+    s = setupOf(c);
+    s.machines.push_back(last);
+    s.machines.back().config.id = 0;
+    EXPECT_EQ(saveSetup(c, s).machines.back().id, 11);
+    EXPECT_NE(setupError(loadConfig(d.str()), [](auto& x) { x.machines[0].config.id = 77; }), "");  // un id non si inventa
+}
+
+TEST(Setup, RefusedChangesLeaveTheFilesAlone) {
+    test::TempDir d;
+    copyConfig(d);
+    const auto c = loadConfig(d.str());
+    const std::vector<std::string> names{"application.json", "machines.json", "production_lines.json", "alarms.json"};
+    std::vector<std::string> before;
+    for (const auto& n : names) before.push_back(fileText(d.file(n)));
+    const auto refused = [&](const char* expected, const std::function<void(PlantSetup&)>& change) {
+        const auto error = setupError(c, change);
+        EXPECT_NE(error.find(expected), std::string::npos) << expected << " / " << error;
+    };
+    refused("è usata dalla macchina", [](auto& s) { s.lines.erase(s.lines.begin()); });
+    refused("già presente", [](auto& s) { s.machines[1].config.code = s.machines[0].config.code; });
+    refused("già presente", [](auto& s) { s.alarms[1].code = s.alarms[0].code; });
+    refused("obbligatorio", [](auto& s) { s.machines[0].config.name = "  "; });
+    refused("non ammessi", [](auto& s) { s.machines[0].config.name = "a\nb"; });
+    refused("almeno una macchina", [](auto& s) { s.machines.clear(); });
+    refused("almeno un turno", [](auto& s) { s.shifts.clear(); });
+    refused("si sovrappongono", [](auto& s) { s.shifts[0].endMin = 15 * 60; });
+    refused("si sovrappongono", [](auto& s) { s.shifts[2].endMin = 7 * 60; });  // notte sul mattino seguente
+    refused("almeno un giorno", [](auto& s) { s.shifts[0].daysMask = 0; });
+    refused("fuori dal turno", [](auto& s) { s.shifts[0].breaks = {{13 * 60 + 50, 15}}; });
+    refused("Gravità", [](auto& s) { s.alarms[0].severity = static_cast<AlarmSeverity>(9); });
+    refused("Modbus", [](auto& s) { s.machines[0].config.modbus.port = 0; });
+    refused("inferiore a", [](auto& s) { s.pollIntervalMs = 20000; });
+    refused("idealCycleSec", [](auto& s) { s.machines[0].config.oee.idealCycleSec = 0; });
+    refused("machines.json", [](auto& s) { s.machines[0].config.oee.targetOee = std::nan(""); });
+    refused("securityMode", [](auto& s) { s.securityMode = "Boh"; });
+    refused("protocol", [](auto& s) { s.machines[0].config.protocol = "profinet"; });
+    refused("retentionDays", [](auto& s) { s.retentionDays = 0; });
+    EXPECT_NE(setupError(c, [](auto& s) { s.machines[0].config.name = "\xff"; }), "");  // testo non UTF-8
+    // Scrittura impossibile sull'ultimo file: i precedenti tornano com'erano.
+    std::filesystem::permissions(pathFromUtf8(d.file("alarms.json")), std::filesystem::perms::owner_write, std::filesystem::perm_options::remove);
+    std::filesystem::create_directory(pathFromUtf8(d.file("alarms.json.tmp")));
+    EXPECT_NE(setupError(c, [](auto& s) { s.plantName = "Altro"; s.machines[0].config.name = "Altra"; s.alarms[0].description = "Altro"; }), "");
+    std::filesystem::permissions(pathFromUtf8(d.file("alarms.json")), std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
+    for (std::size_t i = 0; i < names.size(); ++i) EXPECT_EQ(fileText(d.file(names[i])), before[i]) << names[i];
+}

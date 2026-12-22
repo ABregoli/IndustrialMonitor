@@ -48,5 +48,8 @@ void drawIcon(Icon icon, int cx, int cy, Fl_Color c);  // dentro un quadrato di 
 
 std::string percent(const std::optional<double>& v, int decimals = 1);
 std::string number(double v, int decimals = 0);
+// Legge un numero scritto a mano. Con decimali valgono sia la virgola sia il punto;
+// senza decimali il punto separa le migliaia, come nei valori mostrati.
+bool parseNumber(const std::string& text, int decimals, double& out);
 
 }  // namespace im::ui

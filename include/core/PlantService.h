@@ -60,6 +60,11 @@ public:
     // Passa la macchina a OPC UA; in LIVE la lettura riparte subito con i nuovi nodi.
     virtual void saveMapping(int machineId, const PlcMapping& mapping, std::function<void(const std::string& error)> done) = 0;
 
+    // --- Macchine, linee, turni e altri dati dello stabilimento (amministratori).
+    virtual void requestSetup(std::function<void(PlantSetup, const std::string& error)> done) = 0;
+    // Riavvia l'acquisizione con la nuova configurazione.
+    virtual void saveSetup(const PlantSetup& setup, std::function<void(const std::string& error)> done) = 0;
+
     virtual std::string exportDirectory() const = 0;
     virtual std::string databasePath(RunMode mode) const = 0;
 };

@@ -1,8 +1,10 @@
 #include "core/Config.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <stdexcept>
@@ -286,19 +288,30 @@ MachineConfig parseMachine(const json& x) {
     return m;
 }
 
+struct Documents { json application, lines, machines, alarms, scenarios; };
+
 // Scrittura su file temporaneo e sostituzione: un'interruzione non lascia
 // una configurazione troncata.
-void writeJson(const std::string& directory, const std::string& name, const ordered_json& j) {
+void writeText(const std::string& directory, const std::string& name, const std::string& text) {
     const auto target = pathFromUtf8(directory) / name;
     auto temp = target;
     temp += ".tmp";
     {
         std::ofstream out(temp, std::ios::binary);
-        out << j.dump(2) << '\n';
+        out << text;
         out.close();
         if (!out) throw std::runtime_error("Impossibile salvare " + name);
     }
     std::filesystem::rename(temp, target);
+}
+
+void writeJson(const std::string& directory, const std::string& name, const ordered_json& j) { writeText(directory, name, j.dump(2) + '\n'); }
+
+std::string readText(const std::string& directory, const std::string& name) {
+    std::ifstream in(pathFromUtf8(directory) / name, std::ios::binary);
+    std::string s{std::istreambuf_iterator<char>(in), {}};
+    if (!in.good() && s.empty()) fail(name, "file non trovato o non leggibile");
+    return s;
 }
 
 template <typename Fn>
@@ -359,21 +372,19 @@ std::vector<MachineConfig> AppConfig::simulatedMachines() const {
     return out;
 }
 
-AppConfig loadConfig(const std::string& directory) {
+static AppConfig parseConfig(const std::string& directory, const Documents& d) {
     AppConfig c;
     c.directory = directory;
-    guarded("application.json", [&] { loadApplication(c, readJson(directory, "application.json")); });
+    guarded("application.json", [&] { loadApplication(c, d.application); });
 
     guarded("production_lines.json", [&] {
-        const json root = readJson(directory, "production_lines.json");
-        for (const auto& x : root.at("lines"))
+        for (const auto& x : d.lines.at("lines"))
             c.lines.push_back({x.at("id"), x.at("name"), x.value("description", "")});
         requireUnique(c.lines, "production_lines.json");
     });
 
     guarded("machines.json", [&] {
-        const json root = readJson(directory, "machines.json");
-        for (const auto& x : root.at("machines")) c.machines.push_back(parseMachine(x));
+        for (const auto& x : d.machines.at("machines")) c.machines.push_back(parseMachine(x));
         requireUnique(c.machines, "machines.json");
         if (c.machines.empty()) fail("machines.json", "nessuna macchina definita");
         for (const auto& m : c.machines)
@@ -383,8 +394,7 @@ AppConfig loadConfig(const std::string& directory) {
     guarded("alarms.json", [&] {
         const std::string f = "alarms.json";
         std::set<int> codes;
-        const json root = readJson(directory, f);
-        for (const auto& x : root.at("alarms")) {
+        for (const auto& x : d.alarms.at("alarms")) {
             AlarmDefinition a;
             a.code = x.at("code");
             a.description = x.at("description");
@@ -401,14 +411,18 @@ AppConfig loadConfig(const std::string& directory) {
     });
 
     guarded("scenarios.json", [&] {
-        const json root = readJson(directory, "scenarios.json");
-        for (const auto& x : root.at("scenarios"))
+        for (const auto& x : d.scenarios.at("scenarios"))
             c.scenarios.push_back({x.at("id"), x.at("name"), x.value("speed", 1.0), x.value("alarms", 1.0),
                                    x.value("stops", 1.0), x.value("scrap", 1.0), x.value("lineId", 0)});
         const bool known = std::any_of(c.scenarios.begin(), c.scenarios.end(), [&](const auto& s) { return s.id == c.simulation.scenario; });
         if (!known) fail("application.json", "scenario sconosciuto '" + c.simulation.scenario + "'");
     });
     return c;
+}
+
+AppConfig loadConfig(const std::string& directory) {
+    return parseConfig(directory, {readJson(directory, "application.json"), readJson(directory, "production_lines.json"), readJson(directory, "machines.json"),
+                                   readJson(directory, "alarms.json"), readJson(directory, "scenarios.json")});
 }
 
 void saveUserSettings(const AppConfig& c) {
@@ -464,6 +478,273 @@ void savePlcMapping(const std::string& directory, int machineId, const PlcMappin
         fail(f, "macchina " + std::to_string(machineId) + " inesistente");
     });
     writeJson(directory, f, root);
+}
+
+// ---- Configurazione dello stabilimento ------------------------------------------
+
+namespace {
+constexpr std::size_t kMaxMachines = 200;  // come simulation.machineCount
+
+[[noreturn]] void refuse(const std::string& why) { throw std::runtime_error(why); }
+
+void requireText(std::string& s, const std::string& what, bool required = true, std::size_t longest = 120) {
+    s.erase(0, s.find_first_not_of(" \t"));
+    s.erase(s.find_last_not_of(" \t") + 1);
+    if (required && s.empty()) refuse(what + ": campo obbligatorio");
+    if (s.size() > longest) refuse(what + ": testo troppo lungo");
+    if (std::any_of(s.begin(), s.end(), [](unsigned char c) { return c < 32 || c == 127; })) refuse(what + ": caratteri non ammessi");
+}
+
+template <typename T, typename Name>
+void requireDistinct(const std::vector<T>& items, const std::string& what, Name name) {
+    std::set<std::string> seen;
+    for (const auto& i : items) if (!seen.insert(name(i)).second) refuse(what + " '" + name(i) + "' già presente");
+}
+
+std::string clock(int minutes) {
+    char text[8];
+    std::snprintf(text, sizeof text, "%02d:%02d", minutes / 60, minutes % 60);
+    return text;
+}
+
+void checkShifts(std::vector<ShiftConfig>& shifts) {
+    constexpr int kDay = 24 * 60, kWeek = 7 * kDay;
+    if (shifts.empty()) refuse("Serve almeno un turno");
+    std::vector<const ShiftConfig*> owner(kWeek, nullptr);
+    for (auto& s : shifts) {
+        requireText(s.name, "Nome del turno");
+        if (s.startMin < 0 || s.startMin >= kDay || s.endMin < 0 || s.endMin >= kDay) refuse("Turno " + s.name + ": orario non valido");
+        if ((s.daysMask & 0x7F) == 0 || s.daysMask > 0x7F) refuse("Turno " + s.name + ": scegliere almeno un giorno");
+        const int length = s.endMin > s.startMin ? s.endMin - s.startMin : s.endMin + kDay - s.startMin;
+        if (s.breaks.size() > 24) refuse("Turno " + s.name + ": troppe pause");
+        for (const auto& b : s.breaks) {
+            if (b.startMin < 0 || b.startMin >= kDay || b.minutes < 1 || b.minutes > 480) refuse("Turno " + s.name + ": pausa non valida");
+            if ((b.startMin - s.startMin + kDay) % kDay + b.minutes > length) refuse("Turno " + s.name + ": la pausa delle " + clock(b.startMin) + " è fuori dal turno");
+        }
+        for (int day = 0; day < 7; ++day) {
+            if (!(s.daysMask >> day & 1)) continue;
+            for (int m = 0; m < length; ++m) {
+                auto& at = owner[static_cast<std::size_t>((day * kDay + s.startMin + m) % kWeek)];
+                if (at) refuse("I turni " + at->name + " e " + s.name + " si sovrappongono");
+                at = &s;
+            }
+        }
+    }
+    requireDistinct(shifts, "Turno", [](const auto& s) { return s.name; });
+}
+
+void checkSetup(PlantSetup& s, const AppConfig& current) {
+    requireText(s.plantName, "Nome dello stabilimento");
+    requireText(s.plantCode, "Codice dello stabilimento", false);
+    requireText(s.company, "Azienda", false);
+    requireText(s.username, "Utente OPC UA", false);
+    if (s.pollIntervalMs >= current.maxSampleGapSec * 1000) refuse("La frequenza di lettura deve essere inferiore a " + std::to_string(current.maxSampleGapSec) + " secondi");
+    for (auto& l : s.lines) { requireText(l.name, "Nome della linea"); requireText(l.description, "Descrizione", false); }
+    requireDistinct(s.lines, "Linea", [](const auto& l) { return l.name; });
+    if (s.machines.empty()) refuse("Serve almeno una macchina");
+    if (s.machines.size() > kMaxMachines) refuse("Sono ammesse al massimo " + std::to_string(kMaxMachines) + " macchine");
+    for (auto& x : s.machines) {
+        auto& m = x.config;
+        requireText(m.code, "Codice della macchina", true, 20);
+        requireText(m.name, "Nome della macchina");
+        requireText(m.description, "Descrizione", false, 400);
+        requireText(m.modbus.host, m.code + ", indirizzo Modbus", m.protocol == "modbus_tcp", 253);
+        if (std::none_of(s.lines.begin(), s.lines.end(), [&](const auto& l) { return l.id == m.lineId; })) {
+            const auto* line = current.line(m.lineId);
+            refuse(line ? "La linea " + line->name + " è usata dalla macchina " + m.code + ": spostarla prima su un'altra linea" : "Scegliere la linea della macchina " + m.code);
+        }
+        if (m.protocol == "modbus_tcp" && (m.modbus.port == 0 || m.modbus.baseRegister > 65536 - 14)) refuse(m.code + ": porta o registro Modbus non valido");
+    }
+    requireDistinct(s.machines, "Macchina", [](const auto& m) { return m.config.code; });
+    checkShifts(s.shifts);
+    for (auto& o : s.operators) { requireText(o.name, "Nome dell'operatore"); requireText(o.badge, "Matricola", false); }
+    for (auto& a : s.alarms) {
+        requireText(a.description, "Descrizione dell'allarme", true, 200);
+        requireText(a.category, "Categoria dell'allarme");
+        if (static_cast<int>(a.severity) < 0 || static_cast<int>(a.severity) >= kSeverityCount) refuse("Gravità non valida");
+        if (a.code <= 0) refuse("Il codice dell'allarme deve essere maggiore di zero");
+    }
+    requireDistinct(s.alarms, "Allarme", [](const auto& a) { return std::to_string(a.code); });
+}
+
+// Riscrive un elenco conservando i campi che il programma non modifica.
+template <typename T, typename Id, typename Fill>
+void merge(ordered_json& list, const char* key, const std::vector<T>& items, Id id, Fill fill) {
+    auto out = ordered_json::array();
+    for (const auto& i : items) {
+        ordered_json x{{key, id(i)}};
+        for (const auto& old : list) if (old.at(key) == id(i)) x = old;
+        fill(x, i);
+        out.push_back(std::move(x));
+    }
+    list = std::move(out);
+}
+}  // namespace
+
+PlantSetup setupOf(const AppConfig& c) {
+    PlantSetup s;
+    s.plantName = c.plantName;
+    s.plantCode = c.plantCode;
+    s.company = c.company;
+    s.pollIntervalMs = c.pollIntervalMs;
+    s.liveTimeoutMs = c.liveTimeoutMs;
+    s.retentionDays = c.retentionDays;
+    s.securityMode = c.opcua.securityMode;
+    s.securityPolicy = c.opcua.securityPolicy;
+    s.username = c.opcua.username;
+    s.lines = c.lines;
+    s.shifts = c.shifts;
+    s.operators = c.operators;
+    s.alarms = c.alarms;
+    for (const auto& m : c.machines) {
+        MachineSetup x{m, !m.opcua.endpointUrl.empty(), !m.ethernetIp.endpointUrl.empty()};
+        x.config.protocol = c.protocolOf(m);
+        x.config.opcua = x.config.ethernetIp = {};
+        s.machines.push_back(std::move(x));
+    }
+    return s;
+}
+
+AppConfig saveSetup(const AppConfig& current, const PlantSetup& given) {
+    PlantSetup s = given;
+    checkSetup(s, current);
+    const auto& dir = current.directory;
+    struct File { const char* name; ordered_json before, now; };
+    std::array<File, 4> files{{{"application.json", {}, {}}, {"production_lines.json", {}, {}}, {"machines.json", {}, {}}, {"alarms.json", {}, {}}}};
+    for (auto& f : files) f.now = f.before = readJson<ordered_json>(dir, f.name);
+    auto &app = files[0].now, &lines = files[1].now, &machines = files[2].now, &alarms = files[3].now;
+
+    bool added = false;
+    AppConfig parsed;
+    guarded("application.json", [&] {
+        if (!app.contains("nextIds")) app["nextIds"] = ordered_json::object();
+        const auto assign = [&](const char* key, const auto& known, auto& items, auto idOf) {
+            int next = app["nextIds"].value(key, 1);
+            for (const auto& k : known) next = std::max(next, k.id + 1);
+            bool any = false;
+            for (auto& i : items) {
+                int& id = idOf(i);
+                if (id == 0) { id = next++; any = true; }
+                else if (!findById(known, id)) refuse("Un elemento non esiste più: aggiornare la pagina");
+            }
+            app["nextIds"][key] = next;
+            return any;
+        };
+        const auto plain = [](auto& i) -> int& { return i.id; };
+        assign("line", current.lines, s.lines, plain);
+        assign("shift", current.shifts, s.shifts, plain);
+        assign("operator", current.operators, s.operators, plain);
+        added = assign("machine", current.machines, s.machines, [](auto& m) -> int& { return m.config.id; });
+
+        app["plant"]["name"] = s.plantName;
+        app["plant"]["code"] = s.plantCode;
+        app["plant"]["company"] = s.company;
+        app["acquisition"]["pollIntervalMs"] = s.pollIntervalMs;
+        app["database"]["retentionDays"] = s.retentionDays;
+        app["live"]["timeoutMs"] = s.liveTimeoutMs;
+        auto& ua = app["live"]["opcua"];
+        ua["securityMode"] = s.securityMode;
+        ua["securityPolicy"] = s.securityPolicy;
+        ua["username"] = s.username;
+        // Il simulatore segue le macchine configurate: una macchina nuova deve comparire anche in SIMULATION.
+        int simulated = current.simulation.machineCount;
+        const int now = static_cast<int>(s.machines.size());
+        if (added) simulated = std::max(simulated, now);
+        else if (simulated == static_cast<int>(current.machines.size())) simulated = now;
+        app["simulation"]["machineCount"] = simulated;
+
+        const auto id = [](const auto& i) { return i.id; };
+        merge(app["shifts"], "id", s.shifts, id, [](ordered_json& x, const ShiftConfig& t) {
+            x["name"] = t.name;
+            x["start"] = clock(t.startMin);
+            x["end"] = clock(t.endMin);
+            x["days"] = ordered_json::array();
+            for (int d = 0; d < 7; ++d) if (t.daysMask >> d & 1) x["days"].push_back(d + 1);
+            x["breaks"] = ordered_json::array();
+            for (const auto& b : t.breaks) x["breaks"].push_back({{"start", clock(b.startMin)}, {"minutes", b.minutes}});
+        });
+        if (!app.contains("operators")) app["operators"] = ordered_json::array();
+        merge(app["operators"], "id", s.operators, id, [](ordered_json& x, const OperatorConfig& o) { x["name"] = o.name; x["badge"] = o.badge; });
+        merge(lines.at("lines"), "id", s.lines, id, [](ordered_json& x, const LineConfig& l) { x["name"] = l.name; x["description"] = l.description; });
+    });
+    guarded("machines.json", [&] {
+        merge(machines.at("machines"), "id", s.machines, [](const auto& m) { return m.config.id; }, [&](ordered_json& x, const MachineSetup& setup) {
+            const auto& m = setup.config;
+            x["code"] = m.code;
+            x["name"] = m.name;
+            x["description"] = m.description;
+            x["lineId"] = m.lineId;
+            auto& o = x["oee"];
+            o["idealCycleSec"] = m.oee.idealCycleSec;
+            o["targetOee"] = m.oee.targetOee;
+            o["targetAvailability"] = m.oee.targetAvailability;
+            o["targetPerformance"] = m.oee.targetPerformance;
+            o["targetQuality"] = m.oee.targetQuality;
+            o["capPerformance"] = m.oee.capPerformance;
+            o["maintenanceIsPlanned"] = m.oee.maintenanceIsPlanned;
+            o["offlineIsDowntime"] = m.oee.offlineIsDowntime;
+            o["warningIsOperating"] = m.oee.warningIsOperating;
+            x["shiftTarget"] = m.shiftTarget;
+            auto& p = x["simulation"];
+            p["speedRatio"] = m.simulation.speedRatio;
+            p["scrapRate"] = m.simulation.scrapRate;
+            p["alarmMtbfMin"] = m.simulation.alarmMtbfMin;
+            p["microStopMtbfMin"] = m.simulation.microStopMtbfMin;
+            // Senza indicazione vale live.protocol: si scrive solo se diverso.
+            if (x.contains("protocol") || m.protocol != current.liveProtocol) x["protocol"] = m.protocol;
+            auto& b = x["modbus"];
+            b["host"] = m.modbus.host;
+            b["port"] = m.modbus.port;
+            b["unitId"] = m.modbus.unitId;
+            b["baseRegister"] = m.modbus.baseRegister;
+        });
+    });
+    guarded("alarms.json", [&] {
+        merge(alarms.at("alarms"), "code", s.alarms, [](const auto& a) { return a.code; }, [](ordered_json& x, const AlarmDefinition& a) {
+            x["description"] = a.description;
+            x["category"] = a.category;
+            x["severity"] = std::string(toString(a.severity));
+            x["causesStop"] = a.causesStop;
+            x["weight"] = a.weight;
+            x["meanDurationSec"] = a.meanDurationSec;
+        });
+        // Gli stessi controlli dell'avvio: cio' che si salva si deve poter rileggere.
+        parsed = parseConfig(dir, {json(app), json(lines), json(machines), json(alarms), readJson(dir, "scenarios.json")});
+    });
+
+    // Prima tutti i testi, che possono fallire, poi le scritture: o cambiano tutti i file o nessuno.
+    std::vector<std::array<std::string, 3>> changes;  // nome, testo di prima, testo nuovo
+    for (const auto& f : files) {
+        if (f.now == f.before) continue;
+        try {
+            changes.push_back({f.name, readText(dir, f.name), f.now.dump(2) + '\n'});
+        } catch (const nlohmann::json::exception&) {
+            refuse("Un testo contiene caratteri non validi");
+        }
+    }
+    std::size_t written = 0;
+    try {
+        for (; written < changes.size(); ++written) writeText(dir, changes[written][0], changes[written][2]);
+    } catch (...) {
+        for (std::size_t i = 0; i < written; ++i) writeText(dir, changes[i][0], changes[i][1]);
+        throw;
+    }
+
+    AppConfig next = current;
+    next.plantName = parsed.plantName;
+    next.plantCode = parsed.plantCode;
+    next.company = parsed.company;
+    next.pollIntervalMs = parsed.pollIntervalMs;
+    next.liveTimeoutMs = parsed.liveTimeoutMs;
+    next.retentionDays = parsed.retentionDays;
+    next.opcua = parsed.opcua;
+    next.simulation.machineCount = parsed.simulation.machineCount;
+    next.lines = std::move(parsed.lines);
+    next.machines = std::move(parsed.machines);
+    next.shifts = std::move(parsed.shifts);
+    next.operators = std::move(parsed.operators);
+    next.alarms = std::move(parsed.alarms);
+    return next;
 }
 
 }  // namespace im

@@ -12,13 +12,21 @@ namespace {
 constexpr int kItemHeight = 44, kSidebarTop = 78, kFooterHeight = 112;
 struct PageInfo { const char* title; Icon icon; };
 constexpr std::array<PageInfo, kPageCount> kPages{{{"Dashboard", Icon::Dashboard}, {"Macchine", Icon::Machine}, {"Linee", Icon::Line}, {"Analisi OEE", Icon::Gauge},
-                                                   {"Allarmi", Icon::Bell}, {"Registro eventi", Icon::History}, {"Report", Icon::Report}, {"Variabili PLC", Icon::Plug}, {"Impostazioni", Icon::Settings}, {"Utenti", Icon::User}}};
+                                                   {"Allarmi", Icon::Bell}, {"Registro eventi", Icon::History}, {"Report", Icon::Report}, {"Variabili PLC", Icon::Plug}, {"Impostazioni", Icon::Settings}, {"Stabilimento", Icon::Menu}, {"Utenti", Icon::User}}};
 }  // namespace
 
 // ---- CustomSidebar ----------------------------------------------------------
 
 CustomSidebar::CustomSidebar(std::function<void(PageId)> navigate, std::function<void()> logout)
-    : Fl_Widget(0, 0, 200, 100), navigate_(std::move(navigate)), logout_(std::move(logout)) {}
+    : Fl_Widget(0, 0, 200, 100), navigate_(std::move(navigate)), logout_(std::move(logout)) {
+    for (int i = 0; i < kPageCount; ++i) items_.push_back(i);
+}
+
+void CustomSidebar::setAvailable(PageId id, bool available) {
+    std::erase(items_, static_cast<int>(id));
+    if (available) items_.insert(std::upper_bound(items_.begin(), items_.end(), static_cast<int>(id)), static_cast<int>(id));
+    redraw();
+}
 
 void CustomSidebar::setUser(std::string name, std::string role, std::string location) {
     user_ = std::move(name);
@@ -32,7 +40,7 @@ const char* CustomSidebar::pageTitle(PageId id) { return kPages[static_cast<std:
 int CustomSidebar::itemAt(int my) const {
     if (my >= y() + h() - 42) return my < y() + h() - 8 ? kLogout : -1;
     const int i = (my - y() - kSidebarTop) / kItemHeight;
-    return my >= y() + kSidebarTop && i < kPageCount ? i : -1;
+    return my >= y() + kSidebarTop && i < static_cast<int>(items_.size()) ? items_[static_cast<std::size_t>(i)] : -1;
 }
 
 int CustomSidebar::handle(int event) {
@@ -54,9 +62,10 @@ void CustomSidebar::draw() {
     drawIcon(Icon::Gauge, x() + 32, y() + 34, t.accentText);
     draw::text("Industrial", x() + 58, y() + 32, t.textPrimary, t.sizeTitle, true);
     draw::text("Monitor", x() + 58, y() + 49, t.textSecondary, t.sizeNormal);
-    for (int i = 0; i < kPageCount; ++i) {
+    for (std::size_t slot = 0; slot < items_.size(); ++slot) {
+        const int i = items_[slot];
         const auto& p = kPages[static_cast<std::size_t>(i)];
-        const int iy = y() + kSidebarTop + i * kItemHeight;
+        const int iy = y() + kSidebarTop + static_cast<int>(slot) * kItemHeight;
         const bool on = static_cast<int>(active_) == i;
         if (on || i == hot_) {
             fl_color(on ? t.surfaceHover : t.surface);

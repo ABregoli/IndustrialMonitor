@@ -382,4 +382,18 @@ void RemotePlant::saveMapping(int machineId, const PlcMapping& mapping, std::fun
     });
 }
 
+void RemotePlant::requestSetup(std::function<void(PlantSetup, const std::string&)> done) { query<PlantSetup>(std::move(done), Message::Setup); }
+
+void RemotePlant::saveSetup(const PlantSetup& setup, std::function<void(const std::string&)> done) {
+    net_.submit([this, setup, done = std::move(done)] {
+        std::string error;
+        try {
+            call(Message::SaveSetup, setup);
+        } catch (const std::exception& e) {
+            error = e.what();
+        }
+        ui_.post([done, error] { done(error); });
+    });
+}
+
 }  // namespace im

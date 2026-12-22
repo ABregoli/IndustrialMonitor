@@ -1,12 +1,63 @@
 #include "ui/Widgets.h"
 
 #include <FL/Fl.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Double_Window.H>
 #include <FL/fl_draw.H>
 
 #include <algorithm>
 #include <cmath>
 
 namespace im::ui {
+
+namespace {
+class ConfirmWindow : public Fl_Double_Window {
+public:
+    ConfirmWindow(const std::string& question, const std::string& accept) : Fl_Double_Window(10, 10, "Industrial Monitor"), question_(question) {
+        const auto& t = Theme::get();
+        for (std::size_t at = 0; (at = question_.find('@', at)) != std::string::npos; at += 2) question_.insert(at, "@");  // '@' per FLTK e' un simbolo
+        fl_font(Theme::regular, t.sizeNormal);
+        int tw = kTextWidth, th = 0;
+        fl_measure(question_.c_str(), tw, th);
+        const int width = kTextWidth + 40, height = th + 92;
+        color(t.surface);
+        auto* text = new Fl_Box(20, 18, kTextWidth + 4, th + 6);
+        text->label(question_.c_str());
+        text->labelfont(Theme::regular);
+        text->labelsize(t.sizeNormal);
+        text->labelcolor(t.textPrimary);
+        text->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_WRAP);
+        auto* ok = new CustomButton(0, height - 50, 10, 32, accept, [this] { accepted_ = true; hide(); }, CustomButton::Kind::Primary);
+        const int w = std::max(100, ok->preferredWidth());
+        ok->resize(width - 20 - w, height - 50, w, 32);
+        new CustomButton(width - 20 - w - 108, height - 50, 100, 32, "Annulla", [this] { hide(); });
+        end();
+        const auto* owner = Fl::first_window();
+        if (owner) resize(owner->x() + (owner->w() - width) / 2, owner->y() + (owner->h() - height) / 2, width, height);
+        else size(width, height);
+        set_modal();
+    }
+    int handle(int event) override {
+        if (event == FL_KEYBOARD || event == FL_SHORTCUT) {
+            if (Fl::event_key() == FL_Escape) { hide(); return 1; }
+            if (Fl::event_key() == FL_Enter || Fl::event_key() == FL_KP_Enter) { accepted_ = true; hide(); return 1; }
+        }
+        return Fl_Double_Window::handle(event);
+    }
+    bool ask() {
+        show();
+        while (shown()) Fl::wait();
+        return accepted_;
+    }
+
+private:
+    static constexpr int kTextWidth = 440;
+    std::string question_;
+    bool accepted_ = false;
+};
+}  // namespace
+
+bool confirm(const std::string& question, const std::string& accept) { return ConfirmWindow(question, accept).ask(); }
 
 // ---- CustomButton -----------------------------------------------------------
 

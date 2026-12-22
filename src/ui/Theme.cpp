@@ -5,6 +5,9 @@
 #include <FL/fl_draw.H>
 #include <FL/fl_message.H>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
@@ -223,6 +226,16 @@ void drawIcon(Icon icon, int cx, int cy, Fl_Color c) {
 }
 
 std::string number(double v, int decimals) { return charts::BaseChart::formatNumber(v, decimals); }
+bool parseNumber(const std::string& text, int decimals, double& out) {
+    std::string s = text;
+    s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
+    if (decimals == 0 || s.find(',') != std::string::npos) s.erase(std::remove(s.begin(), s.end(), '.'), s.end());
+    std::replace(s.begin(), s.end(), ',', '.');
+    if (s.empty() || s.find_first_not_of("0123456789.-") != std::string::npos) return false;
+    char* end = nullptr;
+    out = std::strtod(s.c_str(), &end);
+    return *end == '\0' && std::isfinite(out) && (decimals > 0 || out == std::floor(out));
+}
 std::string percent(const std::optional<double>& v, int decimals) { return v ? number(*v * 100, decimals) + "%" : "N/D"; }
 
 }  // namespace im::ui

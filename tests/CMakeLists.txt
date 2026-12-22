@@ -18,7 +18,7 @@ im_test(integration_tests
   LIBS im::app im::network ws2_32 open62541::open62541)
 im_test(gui_tests
   SOURCES integration/ChartWidgetTests.cpp
-  LIBS im::charts)
+  LIBS im::ui)
 
 # PLC simulato per provare a mano la pagina "Variabili PLC": opcua_demo_server [porta]
 add_executable(opcua_demo_server integration/OpcUaDemoServer.cpp)
