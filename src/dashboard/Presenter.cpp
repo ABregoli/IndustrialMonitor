@@ -92,7 +92,7 @@ void showSpeedTrend(LineChart& chart, const AnalyticsResult& r, const AppConfig&
 
 void showCycleTrend(LineChart& chart, const AnalyticsResult& r, const AppConfig& c) {
     auto cycle = series("cycle", "Ciclo medio", Theme::get().seriesPerformance), ideal = series("ideal", "Ciclo ideale", Theme::get().seriesTarget, SeriesStyle::Dashed);
-    fill(cycle, r, [](const OeeSums& x) { return x.total > 0 ? x.operatingS / x.total : kNoValue; });
+    fill(cycle, r, [](const OeeSums& x) { return x.total > 0 && x.operatingS > 0 ? x.operatingS / x.total : kNoValue; });
     if (const auto* m = c.machine(r.filter.machineId)) fill(ideal, r, [m](const OeeSums&) { return m->oee.idealCycleSec; });
     chart.setValueFormat([](double v) { return ui::number(v, 1); });
     chart.setData({std::move(cycle), std::move(ideal)}, span(r), static_cast<double>(r.bucketMs));

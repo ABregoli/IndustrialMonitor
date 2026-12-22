@@ -14,6 +14,7 @@
 #include "core/Path.h"
 #include "core/Time.h"
 #include "dashboard/MainWindow.h"
+#include "export/ReportGenerator.h"
 #include "logging/Log.h"
 #include "ui/FltkDispatcher.h"
 #include "ui/Theme.h"
@@ -52,6 +53,7 @@ std::filesystem::path writableDirectory(const std::filesystem::path& preferred) 
 struct Options {
     std::string screenshots;  // cartella: salva un'immagine per schermata ed esce
     std::string dataDirectory;
+    std::string reports;      // cartella: crea tutti i report delle ultime 24 ore ed esce
     int width = 0, height = 0;
 };
 
@@ -61,6 +63,7 @@ Options parse(int argc, char** argv) {
         const std::string a = argv[i];
         const auto next = [&] { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
         if (a == "--screenshots") o.screenshots = next();
+        else if (a == "--reports") o.reports = next();
         else if (a == "--data") o.dataDirectory = next();
         else if (a == "--size") sscanf_s(next().c_str(), "%dx%d", &o.width, &o.height);
     }
@@ -103,6 +106,22 @@ int captureScreens(dashboard::MainWindow& window, const std::string& directory) 
     return 0;
 }
 
+int createReports(Application& app, const std::string& directory) {
+    std::filesystem::create_directories(pathFromUtf8(directory));
+    if (!pump([&] { return app.ready(); }, 90)) return 2;
+    FilterState filter;
+    filter.range = QuickRange::Last24Hours;
+    int pending = 0, failures = 0;
+    for (int i = 0; i < kReportTypeCount; ++i)
+        for (bool pdf : {true, false}) {
+            const auto type = static_cast<ReportType>(i);
+            ++pending;
+            app.requestReport(type, filter, pdf, pathToUtf8(pathFromUtf8(directory) / (report::fileStem(type) + (pdf ? ".pdf" : ".csv"))),
+                              [&](const std::string&, const std::string& error) { --pending; if (!error.empty()) ++failures; });
+        }
+    return pump([&] { return pending == 0; }, 60) && failures == 0 ? 0 : 3;
+}
+
 int run(int argc, char** argv) {
     const Options options = parse(argc, argv);
     const auto exe = executableDirectory();
@@ -129,9 +148,12 @@ int run(int argc, char** argv) {
         dashboard::MainWindow window(app, ww, wh);
         window.position(x + std::max(0, (w - ww) / 2), y + std::max(28, (h - wh) / 2));
         window.icon(LoadIconW(GetModuleHandleW(nullptr), L"IDI_APP"));
-        if (options.screenshots.empty()) window.show();
+        const bool interactive = options.screenshots.empty() && options.reports.empty();
+        if (interactive) window.show();
         app.start();
-        result = options.screenshots.empty() ? Fl::run() : captureScreens(window, options.screenshots);
+        if (interactive) result = Fl::run();
+        if (!options.reports.empty()) result = createReports(app, options.reports);
+        if (result == 0 && !options.screenshots.empty()) result = captureScreens(window, options.screenshots);
         window.hide();
         dispatcher.close();  // nessuna azione verso widget in distruzione
         app.stop();

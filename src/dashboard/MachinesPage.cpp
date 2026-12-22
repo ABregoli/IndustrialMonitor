@@ -124,14 +124,14 @@ int MachinesPage::layoutContent(int x, int y, int w, int) {
         kpis.insert(kpis.begin(), {info_, 1.25});
         y = row(x, y, w, 176, kpis);
     } else {
-        y = row(x, y, w, 146, {{info_, 1}});
+        y = row(x, y, w, 162, {{info_, 1}});
         y = grid(x, y, w, 176, 260, std::vector<Fl_Widget*>(kpi_.cards.begin(), kpi_.cards.end()));
     }
     status_->resize(info_->contentX(), info_->contentY(), 150, 20);
     infoText_->resize(info_->contentX(), info_->contentY() + 26, info_->contentW(), 86);
     y = grid(x, y, w, 84, 150, std::vector<Fl_Widget*>(tiles_.begin(), tiles_.end()));
     y = row(x, y, w, 290, {{card(trend_), 1}, {card(production_), 1}});
-    y = row(x, y, w, 240, {{card(stopTimeline_), 1}, {card(alarmTimeline_), 1}});
+    y = row(x, y, w, 330, {{card(stopTimeline_), 1}, {card(alarmTimeline_), 1}});
     return row(x, y, w, 260, {{card(speed_), 1}, {card(cycle_), 1}, {card(states_), 1}, {card(losses_), 1}});
 }
 

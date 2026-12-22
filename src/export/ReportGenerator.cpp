@@ -118,7 +118,7 @@ void buildAlarms(ReportDocument& d, const AppConfig& c, const AnalyticsResult& a
 
 void buildStops(ReportDocument& d, const AppConfig& c, const AnalyticsResult& a) {
     ReportTable reasons{"Fermi per causa", {{"Causa", 2.5}, {"Fermi", 1, true}, {"Durata totale", 1.2, true}, {"Durata media", 1.2, true}}, {}};
-    ReportBarChart chart{"Tempo di fermo per causa (minuti)", {}, 0};
+    ReportBarChart chart{"Tempo di fermo per causa", {}, 0};
     StopStat total;
     for (int i = 0; i < kStopReasonCount; ++i) {
         const auto& s = a.stopsByReason[static_cast<std::size_t>(i)];

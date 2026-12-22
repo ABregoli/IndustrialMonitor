@@ -34,6 +34,7 @@ void HeatmapChart::layoutPlot(Rect a) {
     for (const auto& r : rows_) labels = std::max(labels, textWidth(r.label));
     labels = std::min(labels, a.w / 4);
     plot_ = {a.x + labels + 10, a.y + 2, a.w - labels - 12, a.h - theme().textSize * 2 - 26};
+    plot_.h = std::min(plot_.h, 64 * std::max(1, static_cast<int>(rows_.size())));
 }
 
 void HeatmapChart::drawPlot() {

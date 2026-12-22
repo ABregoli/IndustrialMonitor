@@ -79,7 +79,8 @@ CustomHeader::CustomHeader(std::function<void()> openAlarms) : Fl_Group(0, 0, 10
 
 void CustomHeader::resize(int X, int Y, int W, int H) {
     Fl_Widget::resize(X, Y, W, H);
-    alarms_->resize(X + W - 480, Y + 18, 210, 24);
+    const bool narrow = W < 1250;
+    alarms_->resize(X + W - (narrow ? 320 : 480), Y + 18, narrow ? 195 : 210, 24);
 }
 
 void CustomHeader::setPlant(const AppConfig& c) {
@@ -112,19 +113,20 @@ void CustomHeader::draw() {
     fl_xyline(x(), y() + h() - 1, x() + w());
     draw::text(plant_, x() + 18, y() + 28, t.textPrimary, t.sizeTitle + 2, true);
     draw::text(code_, x() + 18, y() + 46, t.textMuted, t.sizeSmall);
-    int px = x() + 300;
+    const bool narrow = w() < 1250;
+    int px = x() + (narrow ? 225 : 300);
     draw::text("Turno", px, y() + 24, t.textMuted, t.sizeSmall);
     draw::text(shift_, px, y() + 44, t.textPrimary, t.sizeNormal, true);
-    px += 190;
+    px += narrow ? 165 : 190;
     draw::text("Sorgente dati", px, y() + 24, t.textMuted, t.sizeSmall);
     fl_color(connected_ ? t.good : t.critical);
     fl_pie(px, y() + 35, 9, 9, 0, 360);
     draw::text(source_ + (connected_ ? " connesso" : " disconnesso"), px + 15, y() + 44, t.textPrimary, t.sizeNormal, true);
-    px += 215;
-    if (px + 120 < alarms_->x()) StatusIndicator::drawPill(px, y() + 19, 22, std::string(toString(mode_)), mode_ == RunMode::Live ? t.good : t.info);
+    px += narrow ? 175 : 215;
+    if (px + 105 < alarms_->x()) StatusIndicator::drawPill(px, y() + 19, 22, std::string(toString(mode_)), mode_ == RunMode::Live ? t.good : t.info);
     const TimeMs now = timeutil::now();
-    draw::textIn(timeutil::format(now, "%H:%M:%S"), x() + w() - 250, y() + 10, 232, 24, t.textPrimary, t.sizeTitle + 3, FL_ALIGN_RIGHT, true);
-    draw::textIn(timeutil::format(now, "%d/%m/%Y"), x() + w() - 250, y() + 34, 232, 16, t.textMuted, t.sizeSmall, FL_ALIGN_RIGHT);
+    draw::textIn(timeutil::format(now, "%H:%M:%S"), x() + w() - 128, y() + 10, 110, 24, t.textPrimary, t.sizeTitle + 3, FL_ALIGN_RIGHT, true);
+    draw::textIn(timeutil::format(now, "%d/%m/%Y"), x() + w() - 128, y() + 34, 110, 16, t.textMuted, t.sizeSmall, FL_ALIGN_RIGHT);
     draw_children();
 }
 

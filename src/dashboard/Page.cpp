@@ -26,12 +26,19 @@ void Page::resize(int X, int Y, int W, int H) {
 void Page::relayout() {
     const int gap = ui::Theme::gap, width = w() - Fl::scrollbar_size() - 2 * gap;
     if (width < 50) return;
-    int offset = yposition();
-    const int used = layoutContent(x() + gap, y() + 2 - offset, width, h() - gap) + gap;
+    // Il contenuto parte esattamente da y(): Fl_Scroll ricava la posizione dal bordo dei figli.
+    int offset = std::max(0, yposition());
+    stretch_ = 1;
+    stretchable_ = 0;
+    int used = layoutContent(x() + gap, y() - offset, width, h() - gap) - (y() - offset);
+    if (used < h() && stretchable_ > 0) {
+        stretch_ = std::min(2.0, 1.0 + static_cast<double>(h() - used) / stretchable_);
+        used = layoutContent(x() + gap, y() - offset, width, h() - gap) - (y() - offset);
+    }
     if (const int maximum = std::max(0, used - h()); offset > maximum) {
         scroll_to(0, 0);
         offset = maximum;
-        layoutContent(x() + gap, y() + 2, width, h() - gap);
+        layoutContent(x() + gap, y(), width, h() - gap);
         scroll_to(0, offset);
     }
     init_sizes();
@@ -39,6 +46,10 @@ void Page::relayout() {
 }
 
 int Page::row(int x, int y, int w, int h, const std::vector<std::pair<Fl_Widget*, double>>& items) {
+    if (h >= kStretchRow) {
+        stretchable_ += h;
+        h = static_cast<int>(h * stretch_);
+    }
     double total = 0;
     for (const auto& [o, weight] : items) total += weight;
     const int usable = w - ui::Theme::gap * (static_cast<int>(items.size()) - 1);

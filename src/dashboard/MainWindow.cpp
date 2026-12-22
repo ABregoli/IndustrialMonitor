@@ -56,7 +56,7 @@ MainWindow::MainWindow(Application& app, int w, int h)
     for (auto* p : pages_) add(p);
     end();
     resizable(this);
-    size_range(1100, 680);
+    size_range(1280, 700);
     header_->setPlant(*config);
     filterBar_->setConfig(*config);
     filters_.setQuickRange(range);

@@ -1,0 +1,37 @@
+# Fasi di sviluppo e verifiche
+
+Ordine seguito: prima il nucleo senza interfaccia (fasi 1, 3, 4, 6, 7 e i motori di 8, 9, 10), poi componenti e grafici (2, 5), infine le schermate. In questo modo ogni schermata è nata su dati già verificati dai test.
+
+| Fase | Realizzato | Verifica |
+|---|---|---|
+| 1. Struttura | CMake, moduli, configurazione JSON, log, codici di errore con nome del file | compilazione senza avvisi con `/W4`; test di configurazione, code, tempo e CSV |
+| 2. GUI | finestra, tema, sidebar, intestazione, barra filtri, componenti | avvio reale, clic reali su tutte le voci, schermate a 1280x720, 1920x1080, 3840x2160 |
+| 3. Dashboard e OEE | KPI, formula OEE, perdite, turni | test su formula, casi limite, pause, turno notturno, cambio turno |
+| 4. Simulatore | modello riproducibile, 6 scenari, da 1 a 200 macchine | test di riproducibilità ed effetto degli scenari |
+| 5. Grafici | 5 tipi di grafico, interazioni, selezione condivisa | test con eventi FLTK reali: zoom, scorrimento, rettangolo, intervallo, legenda, clic; 100.000 punti |
+| 6. Allarmi | ciclo di vita, MTTR, MTBF, ricorrenze | test su ciclo di vita e statistiche |
+| 7. SQLite | schema, migrazioni, scrittore, backup, conservazione | test di integrazione; analisi su 100.000 record sotto 500 ms |
+| 8. Macchine | tabella e dettaglio | controllo visivo |
+| 9. Linee | schede e confronti | test di coerenza dei filtri, controllo visivo |
+| 10. Report | 5 report in PDF e CSV, PNG dei grafici | test sulla struttura dei PDF, apertura e controllo delle pagine |
+| 11. Ottimizzazione | analisi fuori dal thread GUI, aggregato orario, riduzione dei punti | misure sotto |
+
+Totale: 82 test automatici, superati in Debug e Release.
+
+## Misure
+
+PC di sviluppo, Release, 10 macchine, 30 giorni di storico:
+
+| Misura | Valore |
+|---|---|
+| Primo avvio con generazione dello storico | circa 1,5 s |
+| Analisi delle 24 ore | 20-35 ms |
+| CPU a regime, finestra aperta | circa 1,5% di un core (media su 15 s) |
+| Memoria | circa 40 MB |
+| Risorse GDI prima e dopo 40 cambi pagina | 56 e 60 |
+
+## Non verificato
+
+- Funzionamento continuo per giorni: provate solo sessioni brevi.
+- PLC fisici: Modbus provato contro un server locale nei test.
+- Monitor 4K fisico: provata la disposizione a 3840x2160 fuori schermo.

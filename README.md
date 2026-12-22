@@ -1,0 +1,59 @@
+# Industrial Monitor
+
+Applicazione desktop per Windows 10/11 che monitora la produzione di uno stabilimento: OEE, stato delle macchine, allarmi e report. Scritta in C++20 con interfaccia FLTK, database SQLite e grafici interattivi nativi.
+
+![Dashboard](docs/images/dashboard.png)
+
+## Avvio rapido
+
+Servono Visual Studio 2022 (carico di lavoro "Sviluppo di applicazioni desktop con C++"), CMake 3.25 o successivo e Git. Le librerie vengono scaricate da CMake alla prima configurazione.
+
+```powershell
+git clone https://github.com/ABregoli/IndustrialMonitor.git
+cd IndustrialMonitor
+cmake --preset vs2022
+cmake --build --preset release
+ctest --preset release
+.\build\vs2022\Release\IndustrialMonitor.exe
+```
+
+In alternativa: in Visual Studio aprire `build\vs2022\IndustrialMonitor.sln` dopo la configurazione, `IndustrialMonitor` è già il progetto di avvio.
+
+Al primo avvio il programma parte in modalità SIMULATION con 10 macchine su 3 linee e genera 30 giorni di storico (un paio di secondi).
+
+Per creare uno ZIP da copiare su un altro PC (non serve installare altro, il runtime è incluso):
+
+```powershell
+cpack --config build\vs2022\CPackConfig.cmake -C Release -B dist
+```
+
+## Funzioni
+
+| Schermata | Contenuto |
+|---|---|
+| Dashboard | KPI con target e confronti, stato dello stabilimento, schede macchina, andamenti, priorità di intervento |
+| Macchine | Tabella del turno, confronti e dettaglio della singola macchina con timeline di fermi e allarmi |
+| Linee | OEE aggregato, produzione, fermi e scarti per linea |
+| Analisi OEE | Valori attuale, turno, giorno, settimana, mese; storico; confronti per macchina, linea e turno |
+| Allarmi | MTTR, MTBF, top 10, gravità, categorie, heatmap, timeline, allarmi ricorrenti |
+| Registro eventi | Ricerca, filtri, ordinamento, pagine, riconoscimento con operatore |
+| Report | OEE per turno e giornaliero, allarmi, fermi, comparativo, in PDF e CSV |
+| Impostazioni | Modalità SIMULATION o LIVE, parametri del simulatore, soglie, backup |
+
+| Allarmi | Dettaglio macchina |
+|---|---|
+| ![Allarmi](docs/images/allarmi.png) | ![Dettaglio macchina](docs/images/macchina_dettaglio.png) |
+
+Tutti i grafici hanno zoom con rotella o rettangolo, scorrimento, tooltip, legenda cliccabile, esportazione PNG e CSV. Un clic su una macchina o un intervallo selezionato su un grafico filtrano tutta l'applicazione.
+
+## Dati reali
+
+La modalità LIVE legge i PLC via **Modbus TCP**, con la [mappa registri documentata](docs/COMUNICAZIONE.md). Altre sorgenti si aggiungono implementando `IDataProvider`. OPC UA **non è incluso** in questa versione.
+
+## Documentazione
+
+- [Architettura](docs/ARCHITETTURA.md): moduli, dipendenze, librerie, CMake, piano, rischi
+- [Guida all'uso](docs/GUIDA_UTENTE.md)
+- [Comunicazione e PLC](docs/COMUNICAZIONE.md)
+- [Calcoli](docs/CALCOLI.md): OEE, MTTR, MTBF, casi limite
+- [Fasi di sviluppo e verifiche](docs/FASI.md)

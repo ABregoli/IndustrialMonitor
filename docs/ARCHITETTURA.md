@@ -1,0 +1,122 @@
+# Architettura
+
+## 1. Architettura definitiva
+
+Applicazione a strati con flusso dati a senso unico. La GUI non legge mai il database né la sorgente dati: riceve istantanee immutabili e risultati di analisi già calcolati.
+
+```mermaid
+flowchart LR
+  SRC[Simulatore o PLC] -->|IDataProvider| ACQ[AcquisitionService<br/>thread acquisizione]
+  ACQ -->|coda| PROC[DataProcessor<br/>thread elaborazione]
+  PROC -->|coda| W[DatabaseWorker<br/>unico scrittore]
+  W --> DB[(SQLite WAL)]
+  DB --> ST[Analytics e report<br/>thread statistiche]
+  PROC -->|PlantSnapshot| UI[GUI FLTK<br/>thread principale]
+  ST -->|AnalyticsResult| UI
+  UI -->|filtri, comandi| APP[Application]
+```
+
+| Thread | Compito |
+|---|---|
+| principale | sola interfaccia FLTK |
+| acquisizione | lettura della sorgente (o passo del simulatore), riconnessione con attesa crescente |
+| elaborazione | transizioni di stato, contatori, allarmi, istantanea dello stabilimento |
+| database | scritture in transazione, unica connessione in scrittura |
+| statistics | analisi, pagine del registro, report, con connessione in sola lettura |
+| lifecycle | avvio, arresto e cambio modalità, serializzati |
+| log | scrittura asincrona dei log (spdlog) |
+
+Regole:
+
+- I thread di lavoro raggiungono la GUI solo tramite `IUiDispatcher` (`Fl::awake`).
+- Le istantanee superate vengono sostituite: se la GUI è lenta non si accumula arretrato.
+- SIMULATION e LIVE usano file separati (`simulation.db`, `live.db`): i dati finti non si mescolano mai a quelli veri.
+- Lo storico iniziale è prodotto dallo stesso simulatore e dallo stesso `DataProcessor` usati in tempo reale.
+
+## 2. Moduli e dipendenze
+
+Ogni modulo è una libreria statica (`im::<nome>`), quindi una dipendenza non dichiarata non si collega.
+
+```mermaid
+flowchart TD
+  main --> dashboard
+  dashboard --> app & ui
+  ui --> charts
+  charts --> core
+  app --> machines & production & alarms & database & communication & simulator & analytics & export
+  export --> analytics
+  analytics --> oee & alarms & database
+  production --> oee
+  simulator --> communication
+  machines & oee & alarms & database & communication --> core
+  core --> logging
+```
+
+| Modulo | Responsabilità |
+|---|---|
+| `core` | tipi, tempo, configurazione, code, `Application` (composizione dei servizi) |
+| `oee` | formula OEE, perdite, calendario turni |
+| `machines`, `production`, `alarms` | transizioni di stato, conteggi, ciclo di vita e statistiche degli allarmi |
+| `database` | SQLite, migrazioni, query, scrittore |
+| `communication` | `IDataProvider`, servizio di acquisizione, Modbus TCP |
+| `simulator` | modello stocastico riproducibile |
+| `analytics` | aggregazioni per periodo e filtro, priorità di intervento |
+| `export` | PDF e CSV |
+| `charts` | `ChartEngine`, `BaseChart`, `LineChart`, `BarChart`, `PieChart`, `HeatmapChart`, `TimelineChart`, `Interaction` (ChartInteraction), `DataModel` (ChartDataModel), `FilterManager` (ChartFilterManager), `chart_export` (ChartExport) |
+| `ui` | tema, componenti (`CustomButton`, `CustomCard`, `CustomTable`, `CustomChart`, `CustomGauge`, `CustomSidebar`, `CustomHeader`, `StatusIndicator`, `AlarmIndicator`), barra filtri |
+| `dashboard` | schermate e finestra principale |
+
+`charts` non conosce macchine o allarmi: `Presenter` traduce i risultati in serie.
+
+### Database
+
+Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTargets`, `ProductionRecords`, `OEERecords`, `MachineStates`, `AlarmEvents`. Le migrazioni in `database/migrations` sono incorporate nell'eseguibile e applicate in transazione. `OEERecords` è l'aggregato orario usato per i periodi oltre 3 giorni.
+
+## 3. Librerie
+
+| Libreria | Versione | Motivo |
+|---|---|---|
+| FLTK | 1.4.5 | richiesta; leggera, statica, supporta gli schermi ad alta densità |
+| SQLite | 3.55.0 | nessun server, WAL per letture e scritture concorrenti |
+| nlohmann/json | 3.12.0 | configurazione leggibile, errori con posizione |
+| spdlog | 1.17.0 | log asincrono con rotazione |
+| GoogleTest | 1.18.0 | test; integrato con CTest |
+
+**Grafici: widget FLTK propri invece di ImPlot.** ImPlot richiede Dear ImGui, un contesto OpenGL e un ciclo di ridisegno continuo dentro FLTK: due sistemi di input e di font, consumo costante e rischio sulle macchine con driver limitati. I widget propri ridisegnano solo quando serve.
+
+**PDF: scrittore interno.** Tabelle e barre vettoriali non giustificano una dipendenza aggiuntiva.
+
+**Modbus: client interno** basato su WinSock, limitato alla lettura di holding register.
+
+## 4. Struttura CMake
+
+- `CMakeLists.txt`: opzioni, eseguibile, copia dei file di esecuzione, CPack.
+- `cmake/Dependencies.cmake`: FetchContent con versioni fissate.
+- `cmake/Modules.cmake`: una libreria per modulo, con dipendenze pubbliche e private.
+- `cmake/EmbedMigrations.cmake`: incorpora le migrazioni SQL.
+- `cmake/CopyRuntimeFiles.cmake`: copia configurazione e temi accanto all'eseguibile senza sovrascrivere le modifiche dell'utente.
+- `CMakePresets.json`: preset `vs2022`, con build e test `debug` e `release`.
+
+## 5. Piano di implementazione
+
+Le undici fasi e l'ordine effettivamente seguito sono in [FASI.md](FASI.md).
+
+## 6. Rischi tecnici
+
+| Rischio | Contromisura |
+|---|---|
+| Blocco della GUI | nessuna lettura di database o rete nel thread principale |
+| Perdita di dati all'arresto | la coda viene svuotata prima di chiudere; WAL e transazioni |
+| Sorgente instabile | riconnessione con attesa crescente; macchine OFFLINE; i vuoti non contano come tempo di marcia |
+| Contatori PLC azzerati o incoerenti | si usano le differenze; i salti non plausibili vengono scartati e registrati nel log |
+| Volumi crescenti | aggregato orario, indici, riduzione dei punti disegnati, conservazione configurabile |
+| Cambio dell'ora legale | istanti salvati in UTC, turni calcolati in ora locale |
+| Cambio di PLC o protocollo | tutto passa da `IDataProvider` |
+
+### Limiti noti
+
+- OPC UA non è implementato. Un protocollo sconosciuto nella configurazione produce un errore esplicito.
+- Il client Modbus è stato provato contro un server di test locale, non contro un PLC fisico.
+- Il riconoscimento degli allarmi è registrato nell'applicazione e non viene scritto nel PLC.
+- All'arresto gli allarmi e gli stati aperti vengono chiusi: il tempo a programma spento è "dato mancante", non fermo.
+- Non ci sono utenti e permessi: l'operatore si sceglie da un elenco.

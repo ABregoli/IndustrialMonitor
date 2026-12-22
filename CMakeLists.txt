@@ -32,12 +32,13 @@ add_custom_command(TARGET IndustrialMonitor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_SOURCE_DIR} -DTARGET=$<TARGET_FILE_DIR:IndustrialMonitor> -P ${CMAKE_SOURCE_DIR}/cmake/CopyRuntimeFiles.cmake
   VERBATIM)
 
-install(TARGETS IndustrialMonitor RUNTIME DESTINATION .)
-install(DIRECTORY config DESTINATION .)
-install(DIRECTORY resources/themes DESTINATION resources)
+install(TARGETS IndustrialMonitor RUNTIME DESTINATION . COMPONENT app)
+install(DIRECTORY config DESTINATION . COMPONENT app)
+install(DIRECTORY resources/themes DESTINATION resources COMPONENT app)
 set(CPACK_GENERATOR ZIP)
 set(CPACK_PACKAGE_NAME IndustrialMonitor)
-set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_BINARY_DIR};IndustrialMonitor;ALL;/")
+set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_BINARY_DIR};IndustrialMonitor;app;/")
+set(CPACK_ARCHIVE_COMPONENT_INSTALL OFF)
 include(CPack)
 
 if(IM_BUILD_TESTS)

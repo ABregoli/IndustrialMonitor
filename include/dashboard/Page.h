@@ -36,7 +36,9 @@ protected:
     virtual int layoutContent(int x, int y, int w, int h) = 0;
 
     // Affianca i widget in una riga con larghezze proporzionali; restituisce la y successiva.
-    static int row(int x, int y, int w, int h, const std::vector<std::pair<Fl_Widget*, double>>& items);
+    // Le righe alte almeno kStretchRow (grafici e tabelle) crescono per riempire gli schermi grandi.
+    static constexpr int kStretchRow = 240;
+    int row(int x, int y, int w, int h, const std::vector<std::pair<Fl_Widget*, double>>& items);
     static int grid(int x, int y, int w, int itemH, int minItemW, const std::vector<Fl_Widget*>& items);
 
     template <typename Chart, typename... Args>
@@ -49,6 +51,10 @@ protected:
     static Fl_Widget* card(charts::BaseChart* c) { return c->parent(); }
 
     UiContext& ctx_;
+
+private:
+    double stretch_ = 1;
+    int stretchable_ = 0;
 };
 
 }  // namespace im::dashboard

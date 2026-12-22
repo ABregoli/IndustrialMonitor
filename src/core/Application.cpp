@@ -182,7 +182,7 @@ void Application::stopPipeline() {
 
 void Application::processingLoop() {
     const RunMode mode = config()->mode;
-    const std::string source = mode == RunMode::Simulation ? "Simulatore" : config()->liveProtocol;
+    const std::string source = mode == RunMode::Simulation ? "Simulatore" : config()->liveProtocol == "modbus_tcp" ? "Modbus TCP" : config()->liveProtocol;
     while (auto snapshot = queue_->pop()) {
         try {
             processor_->process(*snapshot);

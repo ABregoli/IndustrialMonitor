@@ -61,7 +61,7 @@ void TimelineChart::drawPlot() {
             lastKind = s.kind;
         }
         fl_pop_clip();
-        if (height >= t.textSize) {
+        if (plot_.h / std::max(1, static_cast<int>(rows_.size())) >= t.textSize) {
             const std::string label = fit(row.label, plot_.x - x() - 8);
             text(label, plot_.x - 8 - textWidth(label), top + height / 2 + t.textSize / 2 - 2, selected ? t.text : t.textSecondary);
         }
