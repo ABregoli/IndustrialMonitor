@@ -226,11 +226,11 @@ protected:
 private:
     struct Draft {
         MachineMapping saved;  // con le modifiche in corso
-        std::array<PlcDataProvider::StatusCodes, 2> allCodes;  // un protocollo per posto, come le mappature
-        bool etherNetIp = false;                               // protocollo mostrato
+        std::array<PlcDataProvider::StatusCodes, kPlcProtocols.size()> allCodes;
+        std::size_t protocol = 0;  // mostrato, indice in kPlcProtocols
         bool dirty = false;
-        PlcMapping& map() { return etherNetIp ? saved.ethernetIp : saved.opcua; }
-        PlcDataProvider::StatusCodes& codes() { return allCodes[etherNetIp ? 1 : 0]; }
+        PlcMapping& map() { return saved.*kPlcProtocols[protocol].mapping; }
+        PlcDataProvider::StatusCodes& codes() { return allCodes[protocol]; }
     };
     static void onTimer(void* data);
     Draft* draft();
@@ -239,7 +239,7 @@ private:
     std::string fieldLabel(int index);
     void load();
     void selectMachine(int id);
-    void selectProtocol(bool etherNetIp);
+    void selectProtocol(std::size_t protocol);
     void forgetPlc();
     std::string address();  // completo di protocollo
     void selectField(int index);

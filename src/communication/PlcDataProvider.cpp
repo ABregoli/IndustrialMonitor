@@ -6,8 +6,8 @@
 #include <stdexcept>
 
 #include "communication/EtherNetIpClient.h"
-#include "communication/EtherNetIpDataProvider.h"
-#include "communication/OpcUaDataProvider.h"
+#include "communication/SchneiderClient.h"
+#include "communication/SiemensClient.h"
 #include "logging/Log.h"
 
 namespace im {
@@ -31,41 +31,55 @@ std::uint64_t counter(const PlcClient::Value& v, const char* field) {
 double optional(const PlcClient::Value& v) { return v.error.empty() && v.numbers.size() == 1 ? std::max(0.0, v.numbers[0]) : 0.0; }
 
 int integer(double v) { return std::abs(v) <= 2147483647.0 ? static_cast<int>(v) : -1; }
-constexpr const char* kBadEtherNetIp = "l'indirizzo EtherNet/IP deve avere la forma eip://host, eip://host:porta oppure eip://host/percorso, es. eip://192.168.1.10/1,0";
+
+// Regole di scrittura, nello stesso ordine di kPlcProtocols.
+struct Rules {
+    bool (*endpoint)(const std::string&);
+    const char* endpointForm;
+    bool (*node)(const std::string&);
+    const char* nodeForm;
+};
+constexpr std::array<Rules, kPlcProtocols.size()> kRules{{
+    {[](const std::string& s) { return s.size() > 10; }, "l'indirizzo OPC UA deve avere la forma opc.tcp://host:porta", OpcUaClient::validNode, "es. ns=2;s=Pressa.Stato"},
+    {EtherNetIpClient::validEndpoint, "l'indirizzo EtherNet/IP deve avere la forma eip://host, eip://host:porta oppure eip://host/percorso, es. eip://192.168.1.10/1,0", EtherNetIpClient::validNode, "es. Pressa.Stato"},
+    {SchneiderClient::validEndpoint, "l'indirizzo Schneider deve avere la forma modbus://host, modbus://host:porta oppure modbus://host/unità", SchneiderClient::validNode, "es. %MW100, %MW100:DINT, %MW100:REAL, %MW100.3, %M10"},
+    {SiemensClient::validEndpoint, "l'indirizzo Siemens deve avere la forma s7://host oppure s7://host/rack,slot, es. s7://192.168.1.10/0,1", SiemensClient::validNode, "es. DB1.DBW10, DB1.DBD4:REAL, DB1.DBX0.3, MW20"},
+}};
+// Regole dell'indirizzo; lancia se non e' scritto bene.
+const Rules& rulesOf(const std::string& url) {
+    const int i = plcProtocolOfUrl(url);
+    if (i < 0) throw std::runtime_error("l'indirizzo deve iniziare con opc.tcp://, eip://, modbus:// oppure s7://");
+    const auto& r = kRules[static_cast<std::size_t>(i)];
+    if (!r.endpoint(url)) throw std::runtime_error(r.endpointForm);
+    return r;
+}
 }  // namespace
 
 std::unique_ptr<PlcClient> createPlcClient(const std::string& url, const std::function<OpcUaClient::Options()>& opcua, int timeoutMs) {
-    if (url.starts_with("eip://")) {
-        if (!EtherNetIpClient::validEndpoint(url)) throw std::runtime_error(kBadEtherNetIp);
-        return std::make_unique<EtherNetIpClient>(url, timeoutMs);
-    }
-    if (!url.starts_with("opc.tcp://") || url.size() == 10) throw std::runtime_error("L'indirizzo deve avere la forma opc.tcp://host:porta");
+    rulesOf(url);
+    const std::string_view protocol = kPlcProtocols[static_cast<std::size_t>(plcProtocolOfUrl(url))].id;
+    if (protocol == "ethernet_ip") return std::make_unique<EtherNetIpClient>(url, timeoutMs);
+    if (protocol == "schneider_modbus") return std::make_unique<SchneiderClient>(url, timeoutMs);
+    if (protocol == "siemens_s7") return std::make_unique<SiemensClient>(url, timeoutMs);
     return std::make_unique<OpcUaClient>(url, opcua());
 }
 
-OpcUaDataProvider::OpcUaDataProvider(std::vector<MachineConfig> machines, OpcUaClient::Options options)
-    : PlcDataProvider("OPC UA", "opcua", machines, &MachineConfig::opcua, [&](const std::string& url) { return std::make_unique<OpcUaClient>(url, options); }) {}
-
-EtherNetIpDataProvider::EtherNetIpDataProvider(std::vector<MachineConfig> machines, int timeoutMs)
-    : PlcDataProvider("EtherNet/IP", "ethernetip", machines, &MachineConfig::ethernetIp, [&](const std::string& url) { return std::make_unique<EtherNetIpClient>(url, timeoutMs); }) {}
-
 std::string PlcDataProvider::validate(const PlcMapping& o) {
-    const bool eip = o.etherNetIp();
-    if (eip ? !EtherNetIpClient::validEndpoint(o.endpointUrl) : !o.endpointUrl.starts_with("opc.tcp://") || o.endpointUrl.size() == 10)
-        return eip ? kBadEtherNetIp : "endpointUrl deve avere la forma opc.tcp://host:porta oppure eip://host";
+    const Rules* rules = nullptr;
+    try { rules = &rulesOf(o.endpointUrl); } catch (const std::exception& e) { return e.what(); }
     if (o.status.empty()) return "manca il nodo status";
     if (int(!o.total.empty()) + int(!o.good.empty()) + int(!o.scrap.empty()) < 2) return "servono almeno due nodi fra total, good e scrap";
     for (const auto& a : o.alarms) if (a.node.empty()) return "allarme senza nodo";
-    for (const auto& n : nodes(o)) if (!n.empty() && !(eip ? EtherNetIpClient::validNode(n) : OpcUaClient::validNode(n))) return "nodo '" + n + "' non valido";
+    for (const auto& n : nodes(o)) if (!n.empty() && !rules->node(n)) return "variabile '" + n + "' non valida, " + rules->nodeForm;
     return {};
 }
 
-PlcDataProvider::PlcDataProvider(std::string name, std::string section, const std::vector<MachineConfig>& machines, PlcMapping MachineConfig::* mapping, const Factory& create)
-    : name_(std::move(name)), section_(std::move(section)) {
+PlcDataProvider::PlcDataProvider(const PlcProtocol& protocol, const std::vector<MachineConfig>& machines, const Factory& create)
+    : name_(protocol.label), section_(protocol.section) {
     for (const auto& m : machines) {
-        const PlcMapping& o = m.*mapping;
+        const PlcMapping& o = m.*protocol.mapping;
         std::string error = validate(o);
-        if (error.empty() && o.etherNetIp() != (mapping == &MachineConfig::ethernetIp)) error = "indirizzo di un altro protocollo";
+        if (error.empty() && !o.endpointUrl.starts_with(protocol.scheme)) error = "indirizzo di un altro protocollo";
         if (!error.empty()) throw std::runtime_error("machines.json, " + m.code + "." + section_ + ": " + error);
         const auto wanted = nodes(o);
         auto& e = endpoints_[o.endpointUrl];

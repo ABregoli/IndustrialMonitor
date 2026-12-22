@@ -10,9 +10,12 @@ using ui::Theme;
 
 namespace {
 constexpr int kNoCode = -1;  // allarme aggiunto ma non ancora indicato: evita di scambiare un segnale vero/falso per un codice
-constexpr const char *kOpcUaHint = "Indirizzo del PLC, es. opc.tcp://192.168.0.10:4840", *kEipHint = "Es. 192.168.0.10; con CPU nello slot 3: 192.168.0.10/1,3";
-constexpr const char *kOpcUaNode = "Identificatore del nodo, es. ns=2;s=M01.Stato", *kEipNode = "Es. Pressa.Stato, un bit: Pressa.Bit.3";
-constexpr std::string_view kEipScheme = "eip://", kOpcUaScheme = "opc.tcp://";
+// Esempi mostrati nei campi vuoti, nello stesso ordine di kPlcProtocols.
+struct Hints { const char *address, *node; };
+constexpr std::array<Hints, kPlcProtocols.size()> kHints{{{"Indirizzo del PLC, es. opc.tcp://192.168.0.10:4840", "Identificatore del nodo, es. ns=2;s=M01.Stato"},
+                                                          {"Es. 192.168.0.10; con CPU nello slot 3: 192.168.0.10/1,3", "Es. Pressa.Stato, un bit: Pressa.Bit.3"},
+                                                          {"Es. 192.168.0.10; con unità 1: 192.168.0.10/1", "Es. %MW100, %MW100:DINT, %M10"},
+                                                          {"Es. 192.168.0.10; rack 0 e slot 3: 192.168.0.10/0,3", "Es. DB1.DBW10, DB1.DBD4:REAL"}}};
 constexpr double kRefreshSec = 2.0;
 constexpr std::size_t kLiveVariables = 200;  // variabili dell'elenco con valore aggiornato
 
@@ -57,9 +60,11 @@ MappingPage::MappingPage(UiContext& ctx) : Page(ctx) {
     using ui::CustomButton;
     add(plcCard_ = new ui::CustomCard(0, 0, 100, 100, "1. Scegliere la macchina e collegarsi al PLC"));
     plcCard_->add(machine_ = new ui::CustomChoice(0, 0, 10, 30, [this](int id) { selectMachine(id); }));
-    plcCard_->add(protocol_ = new ui::CustomChoice(0, 0, 10, 30, [this](int id) { selectProtocol(id == 1); }));
-    protocol_->setItems({{0, "OPC UA"}, {1, "EtherNet/IP"}});
-    plcCard_->add(endpoint_ = new ui::CustomInput(0, 0, 10, 30, kOpcUaHint, [this] { connectPlc(); }));
+    plcCard_->add(protocol_ = new ui::CustomChoice(0, 0, 10, 30, [this](int id) { selectProtocol(static_cast<std::size_t>(id)); }));
+    std::vector<std::pair<int, std::string>> protocols;
+    for (const auto& p : kPlcProtocols) protocols.push_back({static_cast<int>(protocols.size()), p.label});
+    protocol_->setItems(std::move(protocols));
+    plcCard_->add(endpoint_ = new ui::CustomInput(0, 0, 10, 30, kHints[0].address, [this] { connectPlc(); }));
     plcCard_->add(connect_ = new CustomButton(0, 0, 10, 32, "Collega", [this] { connectPlc(); }));
     plcCard_->add(save_ = new CustomButton(0, 0, 10, 32, "Salva mappatura", [this] { save(); }, CustomButton::Kind::Primary));
     plcCard_->add(status_ = new ui::Label);
@@ -76,7 +81,7 @@ MappingPage::MappingPage(UiContext& ctx) : Page(ctx) {
     fieldsCard_->add(hint_ = new ui::Label);
     fieldsCard_->add(fields_ = new ui::CustomTable({{"Dato", 1.3}, {"Variabile del PLC", 1.7}, {"Valore attuale", 1, true}}));
     fields_->onRow = [this](std::int64_t row) { selectField(static_cast<int>(row - 1)); };
-    fieldsCard_->add(node_ = new ui::CustomInput(0, 0, 10, 30, kOpcUaNode, [this] {
+    fieldsCard_->add(node_ = new ui::CustomInput(0, 0, 10, 30, kHints[0].node, [this] {
         if (auto* n = selectedNode()) { *n = trimmed(node_->value()); changed(); }
     }, true));
     fieldsCard_->add(alarm_ = new ui::CustomChoice(0, 0, 10, 30, [this](int code) {
@@ -134,8 +139,13 @@ void MappingPage::load() {
         for (auto& m : mappings) {
             items.push_back({m.machineId, m.label});
             Draft d;
-            d.allCodes = {PlcDataProvider::statusCodes(m.opcua.statusMap), PlcDataProvider::statusCodes(m.ethernetIp.statusMap)};
-            d.etherNetIp = m.protocol == "ethernet_ip" || (m.protocol != "opc_ua" && m.opcua.endpointUrl.empty() && !m.ethernetIp.endpointUrl.empty());
+            int shown = plcProtocolIndex(m.protocol);
+            for (std::size_t i = 0; i < kPlcProtocols.size(); ++i) {
+                const auto& map = m.*kPlcProtocols[i].mapping;
+                d.allCodes[i] = PlcDataProvider::statusCodes(map.statusMap);
+                if (shown < 0 && !map.endpointUrl.empty()) shown = static_cast<int>(i);
+            }
+            d.protocol = static_cast<std::size_t>(std::max(shown, 0));
             d.saved = std::move(m);
             drafts_.push_back(std::move(d));
         }
@@ -154,13 +164,15 @@ void MappingPage::selectMachine(int id) {
     auto* d = draft();
     if (!d) return;
     // Spesso piu' macchine stanno sullo stesso PLC o gateway: si propone l'ultimo indirizzo usato.
-    if (!connected_.empty() && !d->dirty && d->saved.opcua.endpointUrl.empty() && d->saved.ethernetIp.endpointUrl.empty()) d->etherNetIp = connected_.starts_with(kEipScheme);
-    if (!connected_.empty() && connected_.starts_with(kEipScheme) != d->etherNetIp) forgetPlc();
+    const bool empty = std::all_of(kPlcProtocols.begin(), kPlcProtocols.end(), [&](const auto& p) { return (d->saved.*p.mapping).endpointUrl.empty(); });
+    if (!connected_.empty() && !d->dirty && empty) d->protocol = static_cast<std::size_t>(std::max(plcProtocolOfUrl(connected_), 0));
+    const auto& protocol = kPlcProtocols[d->protocol];
+    if (!connected_.empty() && !connected_.starts_with(protocol.scheme)) forgetPlc();
     const std::string address = d->map().endpointUrl.empty() ? connected_ : d->map().endpointUrl;
-    protocol_->select(d->etherNetIp ? 1 : 0);
-    endpoint_->setPlaceholder(d->etherNetIp ? kEipHint : kOpcUaHint);
-    node_->setPlaceholder(d->etherNetIp ? kEipNode : kOpcUaNode);
-    endpoint_->value(address.c_str() + (address.starts_with(kEipScheme) ? kEipScheme.size() : 0));
+    protocol_->select(static_cast<int>(d->protocol));
+    endpoint_->setPlaceholder(kHints[d->protocol].address);
+    node_->setPlaceholder(kHints[d->protocol].node);
+    endpoint_->value(address.c_str() + (d->protocol > 0 && address.starts_with(protocol.scheme) ? std::string_view(protocol.scheme).size() : 0));
     for (std::size_t i = 0; i < codes_.size(); ++i) codes_[i]->value(d->codes()[i].c_str());
     fieldValues_.clear();
     selectField(0);
@@ -168,11 +180,11 @@ void MappingPage::selectMachine(int id) {
     if (!d->map().endpointUrl.empty() && address != connected_) connectPlc();
 }
 
-void MappingPage::selectProtocol(bool etherNetIp) {
+void MappingPage::selectProtocol(std::size_t protocol) {
     auto* d = draft();
-    if (!d || d->etherNetIp == etherNetIp) return;
+    if (!d || d->protocol == protocol) return;
     const auto codes = d->codes();
-    d->etherNetIp = etherNetIp;
+    d->protocol = protocol;
     // I valori di stato sono della macchina: valgono anche per il protocollo non ancora configurato.
     if (d->map().endpointUrl.empty()) d->codes() = codes;
     forgetPlc();
@@ -191,7 +203,7 @@ std::string MappingPage::address() {
     const std::string s = trimmed(endpoint_->value());
     const auto* d = draft();
     if (s.empty() || !d || s.find("://") != std::string::npos) return s;
-    return std::string(d->etherNetIp ? kEipScheme : kOpcUaScheme) + s;
+    return kPlcProtocols[d->protocol].scheme + s;
 }
 
 void MappingPage::showStatus() {
@@ -199,8 +211,8 @@ void MappingPage::showStatus() {
     if (!d) return;
     std::string s = connected_.empty() ? "Non collegato." : "Collegato a " + connected_ + ".";
     if (d->dirty) s += " Modifiche non ancora salvate.";
-    else if (d->saved.protocol != (d->etherNetIp ? "ethernet_ip" : "opc_ua"))
-        s += std::string(" Questa macchina usa ") + (d->saved.protocol == "opc_ua" ? "OPC UA" : d->saved.protocol == "ethernet_ip" ? "EtherNet/IP" : "Modbus TCP") + ": salvando la mappatura passa a " + (d->etherNetIp ? "EtherNet/IP." : "OPC UA.");
+    else if (const int used = plcProtocolIndex(d->saved.protocol); used != static_cast<int>(d->protocol))
+        s += std::string(" Questa macchina usa ") + (used < 0 ? "Modbus TCP a registri fissi" : kPlcProtocols[static_cast<std::size_t>(used)].label) + ": salvando la mappatura passa a " + kPlcProtocols[d->protocol].label + ".";
     else s += " Mappatura salvata.";
     status_->set(s);
 }
@@ -211,8 +223,8 @@ void MappingPage::connectPlc() {
     const std::string address = this->address();
     if (address.empty()) { ctx_.notify("Scrivere l'indirizzo del PLC", true); return; }
     // Un indirizzo incollato per intero decide anche il protocollo.
-    if (const bool eip = address.starts_with(kEipScheme); eip != d->etherNetIp && (eip || address.starts_with(kOpcUaScheme))) {
-        d->etherNetIp = eip;
+    if (const int protocol = plcProtocolOfUrl(address); protocol >= 0 && protocol != static_cast<int>(d->protocol)) {
+        d->protocol = static_cast<std::size_t>(protocol);
         d->map().endpointUrl = address;
         d->dirty = true;
         selectMachine(machineId_);  // si collega da se'
@@ -416,14 +428,14 @@ void MappingPage::save() {
     m.statusMap = PlcDataProvider::parseStatusCodes(d->codes(), error);
     if (!error.empty()) return refuse(error);
     save_->deactivate();
-    ctx_.app.saveMapping(machineId_, m, [this, id = machineId_, sent = d->codes(), eip = d->etherNetIp, nodes = PlcDataProvider::nodes(m)](const std::string& failure) {
+    ctx_.app.saveMapping(machineId_, m, [this, id = machineId_, sent = d->codes(), protocol = d->protocol, nodes = PlcDataProvider::nodes(m)](const std::string& failure) {
         save_->activate();
         if (!failure.empty()) { ctx_.notify("Mappatura non salvata: " + failure, true); return; }
         for (auto& x : drafts_) {
             if (x.saved.machineId != id) continue;
-            x.saved.protocol = eip ? "ethernet_ip" : "opc_ua";
+            x.saved.protocol = kPlcProtocols[protocol].id;
             // Le modifiche fatte durante il salvataggio restano da salvare.
-            if (x.etherNetIp == eip && x.codes() == sent && PlcDataProvider::nodes(x.map()) == nodes) x.dirty = false;
+            if (x.protocol == protocol && x.codes() == sent && PlcDataProvider::nodes(x.map()) == nodes) x.dirty = false;
         }
         showStatus();
         const bool live = ctx_.app.config()->mode == RunMode::Live;
@@ -436,9 +448,9 @@ int MappingPage::layoutContent(int x, int y, int w, int) {
     y = row(x, y, w, 104, {{plcCard_, 1}});
     {
         const int left = plcCard_->contentX(), cy = plcCard_->contentY(), inner = plcCard_->contentW();
-        const int machine = std::min(260, inner / 4), connect = 90, saveW = 150;
+        const int machine = std::min(230, inner / 4), connect = 90, saveW = 150;
         machine_->resize(left, cy, machine, 30);
-        const int protocol = 120, field = inner - machine - protocol - connect - saveW - 4 * gap;
+        const int protocol = 180, field = inner - machine - protocol - connect - saveW - 4 * gap;
         protocol_->resize(left + machine + gap, cy, protocol, 30);
         endpoint_->resize(left + machine + protocol + 2 * gap, cy, field, 30);
         connect_->resize(left + machine + protocol + field + 3 * gap, cy - 1, connect, 32);

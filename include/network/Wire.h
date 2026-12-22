@@ -17,7 +17,7 @@
 
 namespace im::wire {
 
-inline constexpr int kProtocolVersion = 4;
+inline constexpr int kProtocolVersion = 5;
 
 enum class Message : std::uint8_t {
     Login, Resume,  // gli unici ammessi prima dell'accesso
@@ -140,10 +140,11 @@ template <typename A> void fields(A& a, AlarmQuery& v) { a(v.from, v.to, v.machi
 template <typename A> void fields(A& a, AlarmPage& v) { a(v.events, v.totalCount); }
 template <typename A> void fields(A& a, PlcAlarmNode& v) { a(v.node, v.code); }
 template <typename A> void fields(A& a, PlcMapping& v) { a(v.endpointUrl, v.status, v.reason, v.total, v.good, v.scrap, v.speed, v.cycle, v.alarms, v.statusMap); }
-template <typename A> void fields(A& a, MachineMapping& v) { a(v.machineId, v.label, v.protocol, v.opcua, v.ethernetIp); }
+template <typename A> void fields(A& a, PlcMappings& v) { a(v.opcua, v.ethernetIp, v.schneider, v.siemens); }
+template <typename A> void fields(A& a, MachineMapping& v) { a(v.machineId, v.label, v.protocol, static_cast<PlcMappings&>(v)); }
 template <typename A> void fields(A& a, SimulationProfile& v) { a(v.speedRatio, v.scrapRate, v.alarmMtbfMin, v.microStopMtbfMin); }
 template <typename A> void fields(A& a, ModbusMapping& v) { a(v.host, v.port, v.unitId, v.baseRegister); }
-template <typename A> void fields(A& a, MachineSetup& v) { a(v.config, v.config.simulation, v.config.modbus, v.opcua, v.ethernetIp); }
+template <typename A> void fields(A& a, MachineSetup& v) { a(v.config, v.config.simulation, v.config.modbus, v.mapped); }
 template <typename A> void fields(A& a, PlantSetup& v) {
     a(v.revision, v.plantName, v.plantCode, v.company, v.pollIntervalMs, v.liveTimeoutMs, v.retentionDays, v.securityMode, v.securityPolicy, v.username, v.lines, v.machines, v.shifts, v.operators, v.alarms);
 }

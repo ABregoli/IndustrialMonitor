@@ -101,6 +101,27 @@ target_link_libraries(plctag_headers INTERFACE plctag_static)
 add_library(im::plctag ALIAS plctag_headers)
 set_target_properties(plctag_static PROPERTIES FOLDER "ThirdParty")
 
+# --- snap7 (Siemens S7) ------------------------------------------------------
+# Il progetto non pubblica versioni ne' file CMake: si fissa il commit (1.4.3).
+# Licenza LGPL: resta una DLL separata, sostituibile da chi riceve il programma.
+FetchContent_Declare(snap7
+  URL https://github.com/davenardella/snap7/archive/30f37da3114024a71ba93f7fd855c680b97a406f.tar.gz
+  URL_HASH SHA256=2840d50a833d928e5175b8ccc5383fae0fcc3e826c07e60b2b4190a30c613c36)
+FetchContent_MakeAvailable(snap7)
+file(GLOB snap7_sources "${snap7_SOURCE_DIR}/src/core/*.cpp" "${snap7_SOURCE_DIR}/src/sys/*.cpp" "${snap7_SOURCE_DIR}/src/lib/*.cpp")
+add_library(snap7 SHARED ${snap7_sources} "${snap7_SOURCE_DIR}/src/lib/snap7.def")
+target_include_directories(snap7 PRIVATE "${snap7_SOURCE_DIR}/src/core" "${snap7_SOURCE_DIR}/src/sys" "${snap7_SOURCE_DIR}/src/lib")
+target_include_directories(snap7 SYSTEM INTERFACE "${snap7_SOURCE_DIR}/release/wrappers/c-cpp")
+target_link_libraries(snap7 PRIVATE ws2_32 winmm)
+target_compile_options(snap7 PRIVATE /W0)
+set_target_properties(snap7 PROPERTIES FOLDER "ThirdParty")
+add_library(im::snap7 ALIAS snap7)
+# Copia la DLL accanto a un eseguibile che legge i PLC.
+function(im_copy_dlls target)
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:snap7> $<TARGET_FILE_DIR:${target}> VERBATIM)
+endfunction()
+
 # --- GoogleTest -------------------------------------------------------------
 if(IM_BUILD_TESTS)
   set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)

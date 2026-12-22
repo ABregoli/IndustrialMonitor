@@ -76,7 +76,7 @@ flowchart TD
 | `oee` | formula OEE, perdite, calendario turni |
 | `machines`, `production`, `alarms` | transizioni di stato, conteggi, ciclo di vita e statistiche degli allarmi |
 | `database` | SQLite, migrazioni, query, scrittore |
-| `communication` | `IDataProvider`, servizio di acquisizione, Modbus TCP, OPC UA, EtherNet/IP, esplorazione delle variabili per la mappatura (`PlcExplorer`), unione di più sorgenti (`CompositeDataProvider`) |
+| `communication` | `IDataProvider`, servizio di acquisizione, Modbus TCP, OPC UA, EtherNet/IP, Schneider, Siemens S7, esplorazione delle variabili per la mappatura (`PlcExplorer`), unione di più sorgenti (`CompositeDataProvider`) |
 | `auth` | utenti, ruoli, chiavi derivate, blocco dopo errori ripetuti |
 | `network` | canale TLS, protocollo, `PlantServer`, `RemotePlant`, scelta fra server e chiave locale (`SignIn`) |
 | `simulator` | modello stocastico riproducibile |
@@ -102,6 +102,7 @@ Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTarget
 | spdlog | 1.17.0 | log asincrono con rotazione |
 | open62541 | 1.5.11 | OPC UA, indicata nella specifica; collegata staticamente. Per compilarla serve Python 3 |
 | libplctag | 2.7.3 | EtherNet/IP; licenza MPL 2.0 o LGPL 2, usata senza modifiche e collegata staticamente |
+| snap7 | 1.4.3 | Siemens S7; licenza LGPL 3.0, senza modifiche al codice, in una DLL separata (`snap7.dll`) sostituibile da chi riceve il programma |
 | mbedTLS | 3.6.8 | firma e cifratura per open62541 e TLS fra client e server; versione a supporto esteso |
 | GoogleTest | 1.18.0 | test; integrato con CTest |
 
@@ -109,11 +110,11 @@ Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTarget
 
 **PDF: scrittore interno.** Tabelle e barre vettoriali non giustificano una dipendenza aggiuntiva.
 
-**Modbus: client interno** basato su WinSock, limitato alla lettura di holding register.
+**Modbus: client interno** basato su WinSock, limitato alla lettura di holding register e coil.
 
 **OPC UA: letture periodiche, non sottoscrizioni.** Il servizio di acquisizione interroga già le sorgenti a cadenza fissa: le letture usano lo stesso percorso di Modbus. Le intestazioni di open62541 sono incluse solo in `OpcUaClient.cpp`.
 
-**OPC UA ed EtherNet/IP: stessa mappatura.** `PlcClient` è l'interfaccia comune (lettura per nome, elenco delle variabili), con `OpcUaClient` ed `EtherNetIpClient`. `PlcDataProvider` traduce i valori nei dati della macchina per entrambi; il protocollo si ricava dall'indirizzo.
+**Una sola mappatura per tutti i protocolli con variabili.** `PlcClient` è l'interfaccia comune (lettura per nome, elenco delle variabili), con `OpcUaClient`, `EtherNetIpClient`, `SchneiderClient` e `SiemensClient`. Gli ultimi due derivano da `MemoryClient`, che raggruppa gli indirizzi vicini in poche richieste. `PlcDataProvider` traduce i valori nei dati della macchina; il protocollo si ricava dall'indirizzo e l'elenco è uno solo, `kPlcProtocols` in `Types.h`.
 
 ## 4. Struttura CMake
 
@@ -142,7 +143,7 @@ Le undici fasi e l'ordine effettivamente seguito sono in [FASI.md](FASI.md).
 
 ### Limiti noti
 
-- I client Modbus, OPC UA ed EtherNet/IP sono stati provati contro server di test locali, non contro PLC fisici.
+- I client Modbus, OPC UA, EtherNet/IP, Schneider e Siemens sono stati provati contro server di test locali, non contro PLC fisici.
 - Le impostazioni di sicurezza OPC UA sono comuni a tutti i server.
 - Il riconoscimento degli allarmi è registrato nell'applicazione e non viene scritto nel PLC.
 - All'arresto gli allarmi e gli stati aperti vengono chiusi: il tempo a programma spento è "dato mancante", non fermo.

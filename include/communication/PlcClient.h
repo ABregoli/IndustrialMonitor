@@ -6,8 +6,8 @@
 
 namespace im {
 
-// Collegamento in sola lettura a un PLC con variabili dotate di nome. Le due
-// realizzazioni sono OpcUaClient ed EtherNetIpClient. Lancia std::runtime_error.
+// Collegamento in sola lettura a un PLC con variabili dotate di nome. Le
+// realizzazioni sono OpcUaClient, EtherNetIpClient, SchneiderClient e SiemensClient. Lancia std::runtime_error.
 class PlcClient {
 public:
     // Valore letto: `numbers` ha un elemento per gli scalari, piu' d'uno per i

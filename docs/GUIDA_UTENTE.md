@@ -47,7 +47,7 @@ Pagina "Stabilimento", visibile solo agli amministratori. Le schede in alto scel
 - I dati non validi vengono rifiutati e i file restano com'erano. Se un altro PC ha salvato nel frattempo, la pagina si aggiorna e chiede di ripetere la modifica.
 - **Elimina** toglie la macchina da schermate e report e cancella il collegamento alle variabili del PLC. Il suo storico resta nel database, ma una macchina aggiunta in seguito non lo eredita.
 - Una linea si elimina solo quando nessuna macchina la usa. I turni non possono sovrapporsi; le pause si scrivono come `10:00 15, 12:30 30` (ora e minuti).
-- OPC UA ed EtherNet/IP si possono scegliere dopo aver collegato le variabili della macchina dalla pagina "Variabili PLC".
+- OPC UA, EtherNet/IP, Schneider e Siemens si possono scegliere dopo aver collegato le variabili della macchina dalla pagina "Variabili PLC".
 - Generale: ridurre "Dati tenuti (giorni)" elimina subito e per sempre i dati più vecchi.
 
 Restano nei file di `config`: percorsi, log, tema, scenari del simulatore.

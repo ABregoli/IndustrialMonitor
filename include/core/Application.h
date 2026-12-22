@@ -8,7 +8,7 @@
 
 #include "analytics/Analytics.h"
 #include "communication/AcquisitionService.h"
-#include "communication/OpcUaDataProvider.h"
+#include "communication/PlcDataProvider.h"
 #include "communication/PlcExplorer.h"
 #include "core/Config.h"
 #include "core/DataProcessor.h"

@@ -36,7 +36,10 @@ add_custom_command(TARGET IndustrialMonitor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_SOURCE_DIR} -DTARGET=$<TARGET_FILE_DIR:IndustrialMonitor> -P ${CMAKE_SOURCE_DIR}/cmake/CopyRuntimeFiles.cmake
   VERBATIM)
 
-install(TARGETS IndustrialMonitor IndustrialMonitorServer RUNTIME DESTINATION . COMPONENT app)
+im_copy_dlls(IndustrialMonitor)
+im_copy_dlls(IndustrialMonitorServer)
+install(TARGETS IndustrialMonitor IndustrialMonitorServer snap7 RUNTIME DESTINATION . COMPONENT app)
+install(FILES "${snap7_SOURCE_DIR}/lgpl-3.0.txt" "${snap7_SOURCE_DIR}/gpl.txt" DESTINATION licenses/snap7 COMPONENT app)
 install(DIRECTORY config DESTINATION . COMPONENT app)
 install(DIRECTORY resources/themes DESTINATION resources COMPONENT app)
 set(CPACK_GENERATOR ZIP)

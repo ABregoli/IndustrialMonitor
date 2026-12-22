@@ -11,11 +11,13 @@ using ui::Theme;
 namespace {
 constexpr const char* kSectionNames[] = {"Macchine", "Linee", "Allarmi", "Turni", "Operatori", "Generale"};
 constexpr const char* kNewTitles[] = {"Nuova macchina", "Nuova linea", "Nuovo allarme", "Nuovo turno", "Nuovo operatore", ""};
-constexpr std::array<const char*, 3> kProtocols{"modbus_tcp", "opc_ua", "ethernet_ip"};
-constexpr std::array<const char*, 3> kProtocolNames{"Modbus TCP", "OPC UA", "EtherNet/IP"};
+constexpr const char* kFixedModbus = "modbus_tcp";  // l'unico protocollo che si configura qui
 constexpr std::array<const char*, 3> kModes{"None", "Sign", "SignAndEncrypt"};
 constexpr std::array<const char*, 3> kPolicies{"Basic256Sha256", "Aes128_Sha256_RsaOaep", "Aes256_Sha256_RsaPss"};
 constexpr const char* kDays[] = {"Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"};
+
+// "Modbus TCP" per -1.
+std::string protocolName(int index) { return index < 0 ? "Modbus TCP" : kPlcProtocols[static_cast<std::size_t>(index)].label; }
 
 template <typename Names>
 int indexOf(const Names& names, const std::string& s) {
@@ -116,7 +118,7 @@ SetupPage::SetupPage(UiContext& ctx) : Page(ctx) {
         add(tabs_[static_cast<std::size_t>(i)] = new ui::CustomButton(0, 0, 10, 32, kSectionNames[i], [this, i] { if (discard()) open(static_cast<Section>(i)); }, ui::CustomButton::Kind::Toggle));
     add(denied_ = new ui::Label("Macchine, linee e turni si modificano con il ruolo Amministratore."));
     add(listCard_ = new ui::CustomCard(0, 0, 100, 100, " "));
-    const std::array<std::vector<ui::TableColumn>, kSections - 1> columns{{{{"Macchina", 2}, {"Linea", 1.2}, {"Protocollo", 1}}, {{"Linea", 1}, {"Macchine", 1, true}}, {{"Codice", .6}, {"Allarme", 2.2}, {"Gravità", 1}},
+    const std::array<std::vector<ui::TableColumn>, kSections - 1> columns{{{{"Macchina", 1.7}, {"Linea", .9}, {"Protocollo", 1.3}}, {{"Linea", 1}, {"Macchine", 1, true}}, {{"Codice", .6}, {"Allarme", 2.2}, {"Gravità", 1}},
                                                                            {{"Turno", 1}, {"Orario", 1.1}, {"Giorni", 1.6}}, {{"Operatore", 1.5}, {"Matricola", 1}}}};
     for (std::size_t i = 0; i < columns.size(); ++i) {
         listCard_->add(tables_[i] = new ui::CustomTable(columns[i]));
@@ -142,14 +144,14 @@ SetupPage::SetupPage(UiContext& ctx) : Page(ctx) {
     flag(Machines, "Oltre il 100%", m.oee.capPerformance, "Performance limitata", "Performance libera");
     protocolChoice_ = new ui::CustomChoice(0, 0, 10, 30, [this](int) { dirty_ = true; showModbus(); });
     field(Machines, "Protocollo", protocolChoice_, [this, &m] {
-        // OPC UA ed EtherNet/IP si possono scegliere solo dopo averne collegato le variabili.
-        std::vector<std::pair<int, std::string>> items;
-        for (int i = 0; i < 3; ++i)
-            if (i == 0 || m.protocol == kProtocols[static_cast<std::size_t>(i)] || (i == 1 ? machine_.opcua : machine_.ethernetIp)) items.push_back({i, kProtocolNames[static_cast<std::size_t>(i)]});
+        // Gli altri protocolli si possono scegliere solo dopo averne collegato le variabili.
+        const int used = plcProtocolIndex(m.protocol);
+        std::vector<std::pair<int, std::string>> items{{-1, protocolName(-1)}};
+        for (int i = 0; i < static_cast<int>(kPlcProtocols.size()); ++i) if (i == used || machine_.mapped >> i & 1) items.push_back({i, protocolName(i)});
         protocolChoice_->setItems(std::move(items));
-        protocolChoice_->select(indexOf(kProtocols, m.protocol));
+        protocolChoice_->select(used);
         showModbus();
-    }, [this, &m] { m.protocol = kProtocols[static_cast<std::size_t>(protocolChoice_->selected())]; return true; });
+    }, [this, &m] { const int i = protocolChoice_->selected(); m.protocol = i < 0 ? kFixedModbus : kPlcProtocols[static_cast<std::size_t>(i)].id; return true; });
     text(Machines, "Indirizzo Modbus", m.modbus.host);
     modbus_[0] = fields_[Machines].back().widget;
     modbus_[1] = number(Machines, "Porta", m.modbus.port, 1, 65535);
@@ -272,8 +274,8 @@ std::vector<std::int64_t> SetupPage::ids(Section s) const {
 void SetupPage::showLists() {
     std::array<std::vector<ui::TableRow>, kSections - 1> rows;
     const auto lineName = [this](int id) { for (const auto& l : setup_.lines) if (l.id == id) return l.name; return std::string("-"); };
-    for (const auto& [m, opcua, eip] : setup_.machines)
-        rows[Machines].push_back({m.id, {{m.code + "  " + m.name}, {lineName(m.lineId)}, {kProtocolNames[static_cast<std::size_t>(indexOf(kProtocols, m.protocol))]}}});
+    for (const auto& [m, mapped] : setup_.machines)
+        rows[Machines].push_back({m.id, {{m.code + "  " + m.name}, {lineName(m.lineId)}, {protocolName(plcProtocolIndex(m.protocol))}}});
     std::vector<std::pair<int, std::string>> lines;
     for (const auto& l : setup_.lines) {
         const auto n = std::count_if(setup_.machines.begin(), setup_.machines.end(), [&](const auto& m) { return m.config.lineId == l.id; });
@@ -298,7 +300,7 @@ void SetupPage::open(Section s) {
     s == Machines ? copy_->show() : copy_->hide();
     listCard_->setTitle(kSectionNames[s]);
     static constexpr const char* help[] = {
-        "Una macchina eliminata non compare più, ma il suo storico resta nel database.\nOPC UA ed EtherNet/IP si scelgono da Variabili PLC.",
+        "Una macchina eliminata non compare più, ma il suo storico resta nel database.\nOPC UA, EtherNet/IP, Schneider e Siemens si scelgono da Variabili PLC.",
         "Una linea si può eliminare quando nessuna macchina la usa.",
         "Il codice è quello inviato dal PLC.\nUn codice non elencato viene registrato comunque.",
         "Una fine uguale o precedente all'inizio indica il giorno dopo.\nI turni non possono sovrapporsi.",
@@ -324,7 +326,7 @@ void SetupPage::edit(std::int64_t id) {
         case Machines: {
             const auto it = std::find_if(setup_.machines.begin(), setup_.machines.end(), [id](const auto& m) { return m.config.id == id; });
             machine_ = it == setup_.machines.end() ? MachineSetup{} : *it;
-            if (id == 0) { machine_.config.protocol = kProtocols[0]; machine_.config.code = freeCode(); if (!setup_.lines.empty()) machine_.config.lineId = setup_.lines.front().id; }
+            if (id == 0) { machine_.config.protocol = kFixedModbus; machine_.config.code = freeCode(); if (!setup_.lines.empty()) machine_.config.lineId = setup_.lines.front().id; }
             else title = machine_.config.code + "  " + machine_.config.name;
             break;
         }
@@ -363,9 +365,9 @@ std::string SetupPage::freeCode() const {
 
 void SetupPage::duplicate() {
     // Le variabili del PLC sono di una sola macchina: la copia riparte da Modbus.
-    machine_.opcua = machine_.ethernetIp = false;
+    machine_.mapped = 0;
     machine_.config.id = 0;
-    machine_.config.protocol = kProtocols[0];
+    machine_.config.protocol = kFixedModbus;
     machine_.config.code = freeCode();
     selected_[Machines] = 0;
     showForm("Copia di " + machine_.config.name);
@@ -373,7 +375,7 @@ void SetupPage::duplicate() {
 }
 
 void SetupPage::showModbus() {
-    const bool on = protocolChoice_->selected() == 0;
+    const bool on = protocolChoice_->selected() < 0;
     for (auto* o : modbus_) on ? o->activate() : o->deactivate();
 }
 

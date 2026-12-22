@@ -9,7 +9,7 @@
 #include "../TestSupport.h"
 #include "auth/UserStore.h"
 #include "communication/EtherNetIpClient.h"
-#include "communication/EtherNetIpDataProvider.h"
+#include "communication/PlcDataProvider.h"
 #include "communication/PlcExplorer.h"
 #include "core/Application.h"
 #include "network/PlantServer.h"
@@ -20,6 +20,11 @@ using namespace im;
 using test::EipServer;
 
 namespace {
+struct EtherNetIpDataProvider : PlcDataProvider {
+    EtherNetIpDataProvider(const std::vector<MachineConfig>& machines, int timeoutMs)
+        : PlcDataProvider(kPlcProtocols[1], machines, [=](const std::string& url) { return std::make_unique<EtherNetIpClient>(url, timeoutMs); }) {}
+};
+
 void fill(EipServer& s) {
     s.addUdt(1, "Zona_T", {{"Temperatura", EipServer::Real}, {"Attiva", EipServer::Bool}});
     s.addUdt(2, "Pressa_T", {{"Stato", EipServer::Dint}, {"Totali", EipServer::Dint}, {"Buoni", EipServer::Dint}, {"Velocita", EipServer::Real}, {"Riparo", EipServer::Bool},
