@@ -14,6 +14,7 @@ enum class Permission {
     AcknowledgeAlarms,  // tutti
     Configure,          // modalita', simulatore, soglie, backup: manutentori e amministratori
     ManageUsers,        // solo amministratori
+    ManagePlant,        // macchine, linee, turni: solo amministratori
 };
 
 std::string_view toString(Role role);
@@ -21,7 +22,8 @@ constexpr bool allows(Role role, Permission p) {
     switch (p) {
         case Permission::AcknowledgeAlarms: return true;
         case Permission::Configure: return role >= Role::Maintainer;
-        case Permission::ManageUsers: return role == Role::Administrator;
+        case Permission::ManageUsers:
+        case Permission::ManagePlant: return role == Role::Administrator;
     }
     return false;
 }

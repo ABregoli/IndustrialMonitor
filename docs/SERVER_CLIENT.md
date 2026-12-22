@@ -62,6 +62,7 @@ Voci di `config/application.json`:
 | Consultare, esportare, creare report | sì | sì | sì |
 | Riconoscere allarmi (a proprio nome) | sì | sì | sì |
 | Modalità, variabili PLC, simulatore, soglie, backup, collegamento | no | sì | sì |
+| Macchine, linee, allarmi, turni, operatori, dati generali | no | no | sì |
 | Gestire gli utenti | no | no | sì |
 
 Con il server, i permessi sono controllati dal server a ogni comando. Gli utenti non si cancellano ma si disattivano, così il registro conserva i nomi. Cambiare ruolo o disattivare un utente chiude subito le sue sessioni.

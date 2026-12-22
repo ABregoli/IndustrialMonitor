@@ -75,7 +75,7 @@ int captureScreens(dashboard::MainWindow& window, const std::string& directory) 
         pump([&] { return window.analyticsCount() > count; }, 15);
     };
     pump([] { return false; }, 5);  // qualche secondo di dati in tempo reale
-    static constexpr const char* names[] = {"dashboard", "macchine", "linee", "oee", "allarmi", "registro", "report", "variabili", "impostazioni", "utenti"};
+    static constexpr const char* names[] = {"dashboard", "macchine", "linee", "oee", "allarmi", "registro", "report", "variabili", "impostazioni", "stabilimento", "utenti"};
     filtered([&] { window.filters().setQuickRange(QuickRange::Last24Hours); });
     for (int i = 0; i < ui::kPageCount; ++i) {
         window.navigate(static_cast<ui::PageId>(i));

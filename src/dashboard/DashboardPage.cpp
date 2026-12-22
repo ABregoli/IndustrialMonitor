@@ -162,7 +162,8 @@ void DashboardPage::onSnapshot(const PlantSnapshot& s) {
     const auto c = ctx_.app.config();
     std::vector<int> ids;
     for (const auto& m : s.machines) ids.push_back(m.machineId);
-    if (ids != machineIds_) {
+    if (ids != machineIds_ || c != config_) {
+        config_ = c;
         for (auto* m : machines_) { remove(m); Fl::delete_widget(m); }
         machines_.clear();
         machineIds_ = ids;

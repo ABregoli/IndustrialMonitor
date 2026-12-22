@@ -1,4 +1,3 @@
-#include <FL/fl_ask.H>
 
 #include <algorithm>
 #include <cmath>
@@ -111,12 +110,7 @@ void SettingsPage::onSnapshot(const PlantSnapshot& s) {
 }
 
 bool SettingsPage::read(Field& f, double& out) {
-    std::string s = f.input->value();
-    s.erase(std::remove(s.begin(), s.end(), '.'), s.end());  // separatore delle migliaia
-    std::replace(s.begin(), s.end(), ',', '.');
-    char* end = nullptr;
-    out = std::strtod(s.c_str(), &end);
-    const bool ok = end != s.c_str() && *end == '\0' && std::isfinite(out) && out >= f.min && out <= f.max;
+    const bool ok = ui::parseNumber(f.input->value(), f.decimals, out) && out >= f.min && out <= f.max;
     f.input->setInvalid(!ok);
     return ok;
 }
@@ -152,7 +146,7 @@ void SettingsPage::applyThresholds() {
 
 void SettingsPage::switchMode(RunMode mode) {
     if (ctx_.app.config()->mode == mode) return;
-    if (mode == RunMode::Live && fl_choice("Passare alla modalità LIVE?\nL'applicazione si collegherà ai PLC configurati in machines.json.", "Annulla", "Passa a LIVE", nullptr) != 1) return;
+    if (mode == RunMode::Live && !ui::confirm("Passare alla modalità LIVE?\nL'applicazione si collegherà ai PLC configurati in machines.json.", "Passa a LIVE")) return;
     ctx_.app.setMode(mode);
     ctx_.notify("Cambio modalità in corso...", false);
 }

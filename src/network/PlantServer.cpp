@@ -19,7 +19,8 @@ namespace im {
 using namespace wire;
 namespace {
 constexpr int kLoginTimeoutMs = 15'000, kIdleTimeoutMs = 60'000, kSendTimeoutMs = 60'000;
-constexpr std::size_t kMaxRequest = 64 * 1024;
+constexpr std::size_t kMaxRequest = 64 * 1024;           // prima dell'accesso
+constexpr std::size_t kMaxUserRequest = 2 * 1024 * 1024;  // dati dello stabilimento
 constexpr int kMaxAttempts = 5;  // per collegamento
 constexpr TimeMs kSessionLife = 12 * timeutil::kHour;
 
@@ -137,7 +138,7 @@ void PlantServer::serve(Client& client, std::uintptr_t socket) {
     int attempts = 0;
     while (!stopping_) {
         const auto user = token.empty() ? std::nullopt : sessionUser(token);
-        if (!channel->receive(message, kMaxRequest, token.empty() ? kLoginTimeoutMs : kIdleTimeoutMs)) {
+        if (!channel->receive(message, user ? kMaxUserRequest : kMaxRequest, token.empty() ? kLoginTimeoutMs : kIdleTimeoutMs)) {
             // Chiusura regolare: l'utente e' uscito e il gettone non serve piu'.
             std::lock_guard lock(sessionsMutex_);
             sessions_.erase(token);
@@ -343,6 +344,18 @@ std::string PlantServer::handle(Message type, Reader& in, const std::string& tok
             for (const auto& a : mapping.alarms) if (a.code < 0) throw std::runtime_error("Codice di allarme non valido");
             log::info("server", "mappatura utente={} macchina={}", user.username, machine);
             const auto error = await<std::string>([&](auto done) { app_.saveMapping(machine, mapping, std::move(done)); });
+            if (!error.empty()) throw std::runtime_error(error);
+            return reply(Status::Ok);
+        }
+        case Message::Setup:
+            require(user, Permission::ManagePlant);
+            return reply(Status::Ok, awaitResult<PlantSetup>([&](auto done) { app_.requestSetup(std::move(done)); }));
+        case Message::SaveSetup: {
+            require(user, Permission::ManagePlant);
+            const auto setup = in.value<PlantSetup>();
+            in.finish();
+            log::info("server", "dati dello stabilimento utente={}", user.username);
+            const auto error = await<std::string>([&](auto done) { app_.saveSetup(setup, std::move(done)); });
             if (!error.empty()) throw std::runtime_error(error);
             return reply(Status::Ok);
         }

@@ -407,3 +407,39 @@ TEST_F(NetworkTest, SecondProgramOnTheSameDataIsRefused) {
     ASSERT_TRUE(ui.waitUntil([&] { return status.rfind("Errore", 0) == 0; }));
     EXPECT_NE(status.find("in uso"), std::string::npos) << status;
 }
+
+TEST_F(NetworkTest, OnlyAdministratorsChangeThePlant) {
+    const auto original = setupOf(loadConfig(config.directory));
+    for (const char* name : {"oper", "manut"}) {
+        auto c = client(name);
+        ASSERT_TRUE(c);
+        std::string read = "?", write = "?";
+        c->requestSetup([&](PlantSetup, const std::string& e) { read = e; });
+        c->saveSetup(original, [&](const std::string& e) { write = e; });
+        ASSERT_TRUE(ui.waitUntil([&] { return read != "?" && write != "?"; }));
+        EXPECT_NE(read.find("non consentita"), std::string::npos) << read;
+        EXPECT_NE(write.find("non consentita"), std::string::npos) << write;
+    }
+    auto c = client("capo");
+    ASSERT_TRUE(c);
+    std::optional<PlantSetup> s;
+    c->requestSetup([&](PlantSetup x, const std::string&) { s = std::move(x); });
+    ASSERT_TRUE(ui.waitUntil([&] { return s.has_value(); }));
+    EXPECT_EQ(s->machines[0].config.modbus.unitId, 1);
+    EXPECT_DOUBLE_EQ(s->machines[0].config.simulation.scrapRate, 0.012);
+    s->plantName = "Stabilimento Sud";
+    // Oltre il limite dei messaggi piccoli: una configurazione grande deve passare.
+    while (s->machines.size() < 200) {
+        auto m = s->machines[0];
+        m.config.id = 0;
+        m.config.code = "Z" + std::to_string(s->machines.size());
+        m.config.description = std::string(390, 'x');
+        s->machines.push_back(m);
+    }
+    std::string error = "?";
+    c->saveSetup(*s, [&](const std::string& e) { error = e; });
+    ASSERT_TRUE(ui.waitUntil([&] { return error != "?"; }));
+    EXPECT_EQ(error, "");
+    EXPECT_TRUE(ui.waitUntil([&] { return c->config()->plantName == "Stabilimento Sud" && c->config()->machines.size() == 200; }));  // torna a tutti i client
+    EXPECT_EQ(loadConfig(config.directory).machines.size(), 200u);
+}

@@ -10,8 +10,8 @@
 
 namespace im::ui {
 
-enum class PageId { Dashboard, Machines, Lines, Oee, Alarms, Events, Reports, Mapping, Settings, Users };
-inline constexpr int kPageCount = 10;
+enum class PageId { Dashboard, Machines, Lines, Oee, Alarms, Events, Reports, Mapping, Settings, Setup, Users };
+inline constexpr int kPageCount = 11;
 
 class CustomSidebar : public Fl_Widget {
 public:
@@ -19,6 +19,7 @@ public:
     void setUser(std::string name, std::string role, std::string location);
     void setActive(PageId id) { active_ = id; redraw(); }
     void setAlarmBadge(int count) { if (count != badge_) { badge_ = count; redraw(); } }
+    void setAvailable(PageId id, bool available);
     int handle(int event) override;
     static const char* pageTitle(PageId id);
 
@@ -32,6 +33,7 @@ private:
     std::function<void()> logout_;
     std::string user_, role_, location_;
     PageId active_ = PageId::Dashboard;
+    std::vector<int> items_;  // pagine mostrate, dall'alto
     int hot_ = -1, badge_ = 0;
 };
 

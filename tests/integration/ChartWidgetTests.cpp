@@ -19,6 +19,7 @@
 #include "charts/LineChart.h"
 #include "charts/PieChart.h"
 #include "charts/TimelineChart.h"
+#include "ui/Theme.h"
 
 using namespace im;
 using namespace im::charts;
@@ -182,4 +183,15 @@ TEST(ChartWidgets, ExportsPngAndCsv) {
     EXPECT_NE(text.find("M02"), std::string::npos);
     EXPECT_NE(text.find("30"), std::string::npos);
     EXPECT_THROW(chart_export::png(b, dir.file("manca/x.png")), std::runtime_error);
+}
+
+TEST(Numbers, ReadsWhatPeopleWrite) {
+    double v = 0;
+    const auto is = [&](const char* text, int decimals, double expected) { return im::ui::parseNumber(text, decimals, v) && v == expected; };
+    EXPECT_TRUE(is("0.5", 2, 0.5));
+    EXPECT_TRUE(is("0,5", 2, 0.5));
+    EXPECT_TRUE(is("1.234,5", 1, 1234.5));
+    EXPECT_TRUE(is("3.952", 0, 3952));
+    for (const char* bad : {"", "abc", "1,2,3", "0x10", "nan", "1e5", "-"}) EXPECT_FALSE(im::ui::parseNumber(bad, 2, v)) << bad;
+    EXPECT_FALSE(im::ui::parseNumber("1,5", 0, v));
 }

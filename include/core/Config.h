@@ -96,6 +96,31 @@ struct AppConfig {
     std::vector<MachineConfig> simulatedMachines() const;
 };
 
+// Una macchina come la modifica l'amministratore. Le variabili dei PLC restano fuori:
+// si gestiscono con PlcMapping, qui si sa solo se ci sono.
+struct MachineSetup {
+    MachineConfig config;  // protocol e' sempre indicato
+    bool opcua = false, ethernetIp = false;
+};
+
+// Tutto cio' che l'amministratore modifica dalla pagina Stabilimento. Id 0 = elemento nuovo.
+struct PlantSetup {
+    std::int64_t revision = 0;  // evita di sovrascrivere le modifiche fatte da un altro PC
+    std::string plantName, plantCode, company;
+    int pollIntervalMs = 0, liveTimeoutMs = 0, retentionDays = 0;
+    std::string securityMode, securityPolicy, username;  // OPC UA
+    std::vector<LineConfig> lines;
+    std::vector<MachineSetup> machines;
+    std::vector<ShiftConfig> shifts;
+    std::vector<OperatorConfig> operators;
+    std::vector<AlarmDefinition> alarms;
+};
+PlantSetup setupOf(const AppConfig& config);
+// Controlla tutto, scrive i file cambiati e restituisce la configurazione aggiornata.
+// Se lancia, ne' i file ne' `current` sono cambiati. Gli id eliminati non vengono riusati:
+// lo storico di una macchina tolta non passa a una nuova.
+AppConfig saveSetup(const AppConfig& current, const PlantSetup& setup);
+
 // Carica e valida tutti i file della cartella; lancia std::runtime_error con un
 // messaggio che indica il file e il campo non valido.
 AppConfig loadConfig(const std::string& directory);

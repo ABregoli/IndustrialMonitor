@@ -16,6 +16,9 @@
 
 namespace im::ui {
 
+// Domanda modale con due pulsanti. Falso con Annulla, Esc o chiudendo la finestra.
+bool confirm(const std::string& question, const std::string& accept);
+
 class CustomButton : public Fl_Button {
 public:
     enum class Kind { Primary, Secondary, Toggle };

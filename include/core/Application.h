@@ -15,6 +15,7 @@
 #include "core/IUiDispatcher.h"
 #include "core/PlantService.h"
 #include "core/TaskWorker.h"
+#include "core/Time.h"
 #include "database/DatabaseWorker.h"
 #include "export/ReportGenerator.h"
 #include "simulator/SimulatorDataProvider.h"
@@ -61,6 +62,9 @@ public:
     void readPlc(const std::string& endpoint, const std::vector<std::string>& nodes, ValuesCallback done) override;
     void saveMapping(int machineId, const PlcMapping& mapping, std::function<void(const std::string& error)> done) override;
 
+    void requestSetup(std::function<void(PlantSetup, const std::string& error)> done) override;
+    void saveSetup(const PlantSetup& setup, std::function<void(const std::string& error)> done) override;
+
     std::string exportDirectory() const override;
     std::string databasePath(RunMode mode) const override;
 
@@ -88,6 +92,7 @@ private:
 
     mutable std::mutex configMutex_;
     AppConfig base_;                              // come da file
+    std::int64_t setupRevision_ = timeutil::now();  // cambia a ogni modifica di macchine e stabilimento
     std::vector<OperatorConfig> users_;
     std::shared_ptr<const AppConfig> active_;     // con le macchine della modalita' corrente
 

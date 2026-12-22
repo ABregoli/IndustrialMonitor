@@ -72,6 +72,6 @@ im_module(ui
 im_module(dashboard
   SOURCES src/dashboard/Presenter.cpp src/dashboard/Page.cpp src/dashboard/DashboardPage.cpp src/dashboard/MachinesPage.cpp src/dashboard/LinesPage.cpp
           src/dashboard/OeePage.cpp src/dashboard/AlarmsPage.cpp src/dashboard/EventsPage.cpp src/dashboard/ReportsPage.cpp src/dashboard/SettingsPage.cpp
-          src/dashboard/UsersPage.cpp src/dashboard/MappingPage.cpp src/dashboard/LoginWindow.cpp
+          src/dashboard/UsersPage.cpp src/dashboard/MappingPage.cpp src/dashboard/SetupPage.cpp src/dashboard/LoginWindow.cpp
           src/dashboard/MainWindow.cpp
   PUBLIC im::app im::network im::ui)

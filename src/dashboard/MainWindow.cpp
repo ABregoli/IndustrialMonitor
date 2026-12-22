@@ -52,7 +52,7 @@ MainWindow::MainWindow(PlantService& app, UserService* users, int w, int h)
     statusBar_ = new ui::StatusBar;
     overlay_ = new LoadingOverlay;
     pages_ = {new DashboardPage(context_), new MachinesPage(context_), new LinesPage(context_), new OeePage(context_),
-              new AlarmsPage(context_), new EventsPage(context_), new ReportsPage(context_), new MappingPage(context_), new SettingsPage(context_), new UsersPage(context_)};
+              new AlarmsPage(context_), new EventsPage(context_), new ReportsPage(context_), new MappingPage(context_), new SettingsPage(context_), new SetupPage(context_), new UsersPage(context_)};
     for (Fl_Widget* o : std::initializer_list<Fl_Widget*>{sidebar_, header_, filterBar_, statusBar_, overlay_}) add(o);
     for (auto* p : pages_) add(p);
     end();
@@ -83,6 +83,7 @@ void MainWindow::setUser(const User& user, const std::string& location) {
     context_.user = user;
     loggedOut_ = false;
     logoutReason_.clear();
+    sidebar_->setAvailable(ui::PageId::Setup, user.can(Permission::ManagePlant));
     sidebar_->setUser(user.name, std::string(toString(user.role)), location);
     navigate(ui::PageId::Dashboard);
 }
@@ -161,6 +162,8 @@ void MainWindow::onStatus(const std::string& message, bool ready) {
     header_->setPlant(*c);
     filterBar_->setConfig(*c);
     if (filters_.state().machineId && !c->machine(filters_.state().machineId)) filters_.selectMachine(0);
+    if (filters_.state().lineId && !c->line(filters_.state().lineId)) filters_.selectLine(0);
+    if (filters_.state().shiftId && !c->shift(filters_.state().shiftId)) filters_.selectShift(0);
     overlay_->hide();
     filterBar_->show();
     p->show();

@@ -425,6 +425,7 @@ void Application::saveMapping(int machineId, const PlcMapping& mapping, std::fun
             const bool live = config()->mode == RunMode::Live;
             if (live) stopPipeline();
             updateBase([&](AppConfig& c) {
+                ++setupRevision_;
                 for (auto& m : c.machines) if (m.id == machineId) {
                     m.protocol = mapping.etherNetIp() ? "ethernet_ip" : "opc_ua";
                     (mapping.etherNetIp() ? m.ethernetIp : m.opcua) = mapping;
@@ -435,6 +436,50 @@ void Application::saveMapping(int machineId, const PlcMapping& mapping, std::fun
             log::warn("plc", "mappatura non salvata macchina={} errore={}", machineId, error);
         }
         ui_.post([done, error] { done(error); });
+    });
+}
+
+// ---- Dati dello stabilimento -----------------------------------------------------
+
+void Application::requestSetup(std::function<void(PlantSetup, const std::string&)> done) {
+    PlantSetup s;
+    {
+        std::lock_guard lock(configMutex_);
+        s = setupOf(base_);
+        s.revision = setupRevision_;
+    }
+    ui_.post([done = std::move(done), s = std::move(s)] { done(s, ""); });
+}
+
+void Application::saveSetup(const PlantSetup& setup, std::function<void(const std::string&)> done) {
+    lifecycle_.submit([this, setup, done = std::move(done)] {
+        std::string error;
+        try {
+            std::lock_guard lock(configMutex_);
+            if (setup.revision != setupRevision_) throw std::runtime_error("nel frattempo la configurazione è cambiata, i dati mostrati sono stati aggiornati: ripetere la modifica");
+            for (const auto& [m, opcua, ethernetIp] : setup.machines) {
+                if (m.protocol == "modbus_tcp") continue;
+                // Senza variabili valide la modalita' LIVE non partirebbe per nessuna macchina.
+                const auto* known = base_.machine(m.id);
+                if (known && base_.protocolOf(*known) == m.protocol) continue;
+                if (!known || !PlcDataProvider::validate(m.protocol == "opc_ua" ? known->opcua : known->ethernetIp).empty())
+                    throw std::runtime_error(m.code + ": collegare prima le variabili dalla pagina Variabili PLC");
+            }
+            base_ = im::saveSetup(base_, setup);
+            ++setupRevision_;
+            rebuildActive();
+        } catch (const std::exception& e) {
+            error = e.what();
+        }
+        if (!error.empty()) {
+            log::warn("config", "stabilimento non salvato errore={}", error);
+            ui_.post([done, error] { done(error); });
+            return;
+        }
+        log::info("config", "stabilimento salvato macchine={} linee={}", setup.machines.size(), setup.lines.size());
+        stopPipeline();
+        ui_.post([done] { done(""); });
+        startPipeline();
     });
 }
 

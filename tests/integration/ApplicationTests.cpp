@@ -160,3 +160,46 @@ TEST_F(ApplicationTest, AcknowledgeAndLiveParameterChange) {
     EXPECT_TRUE(ui.waitUntil([&] { return last->machines.size() == 12; }));
     app->stop();
 }
+
+TEST_F(ApplicationTest, PlantSetupIsUsedAtOnce) {
+    config.simulation.historyDays = 0;
+    auto app = make();
+    ASSERT_TRUE(ui.waitUntil([&] { return ready && last; })) << message;
+    const auto fetch = [&] {
+        std::optional<PlantSetup> s;
+        app->requestSetup([&](PlantSetup x, const std::string&) { s = std::move(x); });
+        EXPECT_TRUE(ui.waitUntil([&] { return s.has_value(); }));
+        return *s;
+    };
+    const auto save = [&](const PlantSetup& s) {
+        std::string error = "?";
+        app->saveSetup(s, [&](const std::string& e) { error = e; });
+        EXPECT_TRUE(ui.waitUntil([&] { return error != "?"; }));
+        return error;
+    };
+    const auto original = fetch();
+    auto s = original;
+    s.lines.push_back({0, "Linea D", ""});
+    auto m = s.machines[0];
+    m.config.id = 0;
+    m.config.code = "N1";
+    s.machines.push_back(m);
+    s.machines.erase(s.machines.begin() + 1);
+    ASSERT_EQ(save(s), "");
+    ASSERT_TRUE(ui.waitUntil([&] { return last->machines.size() == 10 && last->machines.back().machineId == 11; }));
+    EXPECT_EQ(app->config()->machine(2), nullptr);
+    EXPECT_EQ(app->config()->lines.size(), 4u);
+
+    // Chi parte da dati superati non cancella le modifiche di un altro.
+    EXPECT_NE(save(original).find("nel frattempo"), std::string::npos);
+    // Un protocollo senza variabili fermerebbe la modalita' LIVE.
+    s = fetch();
+    s.machines[0].config.protocol = "opc_ua";
+    EXPECT_NE(save(s).find("Variabili PLC"), std::string::npos);
+    EXPECT_EQ(app->config()->machines.size(), 10u);
+
+    // Lo storico delle macchine rimaste resta leggibile e il riavvio riparte dagli stessi dati.
+    EXPECT_FALSE(analyse(*app, {.range = QuickRange::Last24Hours})->byMachine.contains(2));
+    app->stop();
+    EXPECT_NE(loadConfig(config.directory).machine(11), nullptr);
+}

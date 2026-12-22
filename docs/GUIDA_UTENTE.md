@@ -36,6 +36,22 @@ Registro eventi: selezionare una riga "Non riconosciuto", premere Riconosci. L'a
 
 Pagina "Variabili PLC": [istruzioni](COMUNICAZIONE.md#mappare-le-variabili-dal-programma).
 
+## Modificare macchine e stabilimento
+
+Pagina "Stabilimento", visibile solo agli amministratori. Le schede in alto scelgono che cosa modificare; a sinistra c'è l'elenco, a destra i dati dell'elemento scelto.
+
+![Stabilimento](images/stabilimento.png)
+
+- **Nuovo** prepara un elemento vuoto, **Duplica** una copia della macchina scelta. Niente cambia finché non si preme **Salva**.
+- Salva riavvia la lettura delle macchine con i nuovi dati. Con il server la modifica vale per tutti i PC.
+- I dati non validi vengono rifiutati e i file restano com'erano. Se un altro PC ha salvato nel frattempo, la pagina si aggiorna e chiede di ripetere la modifica.
+- **Elimina** toglie la macchina da schermate e report e cancella il collegamento alle variabili del PLC. Il suo storico resta nel database, ma una macchina aggiunta in seguito non lo eredita.
+- Una linea si elimina solo quando nessuna macchina la usa. I turni non possono sovrapporsi; le pause si scrivono come `10:00 15, 12:30 30` (ora e minuti).
+- OPC UA ed EtherNet/IP si possono scegliere dopo aver collegato le variabili della macchina dalla pagina "Variabili PLC".
+- Generale: ridurre "Dati tenuti (giorni)" elimina subito e per sempre i dati più vecchi.
+
+Restano nei file di `config`: percorsi, log, tema, scenari del simulatore.
+
 ## Report
 
 Usano i filtri attivi e finiscono nella cartella `exports`. Da riga di comando:

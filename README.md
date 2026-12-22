@@ -40,6 +40,7 @@ cpack --config build\vs2022\CPackConfig.cmake -C Release -B dist
 | Report | OEE per turno e giornaliero, allarmi, fermi, comparativo, in PDF e CSV |
 | Variabili PLC | Collegamento delle variabili OPC UA ed EtherNet/IP ai dati di ogni macchina, con i valori in diretta |
 | Impostazioni | Modalità SIMULATION o LIVE, parametri del simulatore, soglie, backup, collegamento al server |
+| Stabilimento | Solo amministratori: macchine, linee, allarmi, turni, operatori, lettura dei PLC e conservazione dei dati |
 | Utenti | Amministratori, manutentori e operatori macchina; cambio della propria password |
 
 | Allarmi | Dettaglio macchina |
