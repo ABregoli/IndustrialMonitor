@@ -67,19 +67,44 @@ struct PlcAlarmNode {
 };
 
 // Variabili di un PLC che forniscono i dati della macchina: nodi OPC UA
-// ("ns=2;s=Nome", "nsu=uri;s=Nome") o tag EtherNet/IP ("Pressa.Stato"), secondo
-// l'indirizzo. Stringa vuota = dato non disponibile sul PLC.
+// ("ns=2;s=Nome", "nsu=uri;s=Nome"), tag EtherNet/IP ("Pressa.Stato") o indirizzi di
+// memoria Schneider ("%MW100") e Siemens ("DB1.DBW10"), secondo l'indirizzo. Stringa vuota = dato non disponibile sul PLC.
 struct PlcMapping {
-    std::string endpointUrl;  // opc.tcp://host:porta oppure eip://host[:porta][/percorso]
+    std::string endpointUrl;  // lo schema indica il protocollo, vedi kPlcProtocols
     std::string status, reason;
     std::string total, good, scrap;
     std::string speed, cycle;
     std::vector<PlcAlarmNode> alarms;
     std::map<int, MachineStatus> statusMap;  // vuota = codifica di MachineStatus
-    bool etherNetIp() const { return endpointUrl.starts_with("eip://"); }
 };
 
-struct MachineConfig {
+// Una mappatura per protocollo: cambiando protocollo le altre restano pronte.
+struct PlcMappings {
+    PlcMapping opcua, ethernetIp, schneider, siemens;
+};
+
+struct PlcProtocol {
+    const char* id;       // campo "protocol" di machines.json
+    const char* label;
+    const char* section;  // mappatura in machines.json e categoria nel log
+    const char* scheme;
+    PlcMapping PlcMappings::* mapping;
+};
+inline constexpr std::array<PlcProtocol, 4> kPlcProtocols{{{"opc_ua", "OPC UA", "opcua", "opc.tcp://", &PlcMappings::opcua},
+                                                          {"ethernet_ip", "EtherNet/IP", "ethernetip", "eip://", &PlcMappings::ethernetIp},
+                                                          {"schneider_modbus", "Schneider Modbus", "schneider", "modbus://", &PlcMappings::schneider},
+                                                          {"siemens_s7", "Siemens S7", "s7", "s7://", &PlcMappings::siemens}}};
+// Indice in kPlcProtocols, -1 se nessuno.
+inline int plcProtocolIndex(std::string_view id) {
+    for (std::size_t i = 0; i < kPlcProtocols.size(); ++i) if (id == kPlcProtocols[i].id) return static_cast<int>(i);
+    return -1;
+}
+inline int plcProtocolOfUrl(std::string_view url) {
+    for (std::size_t i = 0; i < kPlcProtocols.size(); ++i) if (url.starts_with(kPlcProtocols[i].scheme)) return static_cast<int>(i);
+    return -1;
+}
+
+struct MachineConfig : PlcMappings {
     int id = 0;
     std::string code;
     std::string name;
@@ -89,8 +114,7 @@ struct MachineConfig {
     OeeParameters oee;
     SimulationProfile simulation;
     std::string protocol;  // vuoto = protocollo predefinito di application.json
-    ModbusMapping modbus;
-    PlcMapping opcua, ethernetIp;
+    ModbusMapping modbus;   // protocollo "modbus_tcp", a registri fissi
 };
 
 struct LineConfig {

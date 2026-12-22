@@ -8,7 +8,6 @@
 
 #include "communication/CompositeDataProvider.h"
 #include "communication/ModbusDataProvider.h"
-#include "communication/EtherNetIpDataProvider.h"
 #include "core/Path.h"
 #include "core/Time.h"
 #include "logging/Log.h"
@@ -116,13 +115,16 @@ std::unique_ptr<IDataProvider> Application::createProvider(const AppConfig& c) {
 }
 
 std::unique_ptr<IDataProvider> Application::createLiveProvider(const AppConfig& c) const {
-    std::vector<MachineConfig> modbus, opcua, ethernetIp;
-    for (const auto& m : c.machines) (c.protocolOf(m) == "opc_ua" ? opcua : c.protocolOf(m) == "ethernet_ip" ? ethernetIp : modbus).push_back(m);
-
+    const auto using_ = [&](std::string_view protocol) {
+        std::vector<MachineConfig> out;
+        for (const auto& m : c.machines) if (c.protocolOf(m) == protocol) out.push_back(m);
+        return out;
+    };
     std::vector<std::unique_ptr<IDataProvider>> providers;
-    if (!modbus.empty()) providers.push_back(std::make_unique<ModbusDataProvider>(std::move(modbus), c.liveTimeoutMs));
-    if (!opcua.empty()) providers.push_back(std::make_unique<OpcUaDataProvider>(std::move(opcua), opcUaOptions(c)));
-    if (!ethernetIp.empty()) providers.push_back(std::make_unique<EtherNetIpDataProvider>(std::move(ethernetIp), c.liveTimeoutMs));
+    if (auto machines = using_("modbus_tcp"); !machines.empty()) providers.push_back(std::make_unique<ModbusDataProvider>(std::move(machines), c.liveTimeoutMs));
+    for (const auto& p : kPlcProtocols)
+        if (const auto machines = using_(p.id); !machines.empty())
+            providers.push_back(std::make_unique<PlcDataProvider>(p, machines, [&](const std::string& url) { return createPlcClient(url, [&] { return opcUaOptions(c); }, c.liveTimeoutMs); }));
     if (providers.size() == 1) return std::move(providers.front());
     return std::make_unique<CompositeDataProvider>(std::move(providers));
 }
@@ -393,7 +395,7 @@ void Application::requestMappings(MappingsCallback done) {
     std::vector<MachineMapping> out;
     {
         std::lock_guard lock(configMutex_);
-        for (const auto& m : base_.machines) out.push_back({m.id, m.code + " " + m.name, base_.protocolOf(m), m.opcua, m.ethernetIp});
+        for (const auto& m : base_.machines) out.push_back({m, m.id, m.code + " " + m.name, base_.protocolOf(m)});
     }
     ui_.post([done = std::move(done), out = std::move(out)] { done(out, ""); });
 }
@@ -427,8 +429,9 @@ void Application::saveMapping(int machineId, const PlcMapping& mapping, std::fun
             updateBase([&](AppConfig& c) {
                 ++setupRevision_;
                 for (auto& m : c.machines) if (m.id == machineId) {
-                    m.protocol = mapping.etherNetIp() ? "ethernet_ip" : "opc_ua";
-                    (mapping.etherNetIp() ? m.ethernetIp : m.opcua) = mapping;
+                    const auto& protocol = kPlcProtocols.at(static_cast<std::size_t>(plcProtocolOfUrl(mapping.endpointUrl)));
+                    m.protocol = protocol.id;
+                    m.*protocol.mapping = mapping;
                 }
             });
             if (live) startPipeline();
@@ -457,12 +460,13 @@ void Application::saveSetup(const PlantSetup& setup, std::function<void(const st
         try {
             std::lock_guard lock(configMutex_);
             if (setup.revision != setupRevision_) throw std::runtime_error("nel frattempo la configurazione è cambiata, i dati mostrati sono stati aggiornati: ripetere la modifica");
-            for (const auto& [m, opcua, ethernetIp] : setup.machines) {
-                if (m.protocol == "modbus_tcp") continue;
+            for (const auto& [m, mapped] : setup.machines) {
+                const int protocol = plcProtocolIndex(m.protocol);
+                if (protocol < 0) continue;  // registri fissi; un nome sconosciuto viene rifiutato piu' avanti
                 // Senza variabili valide la modalita' LIVE non partirebbe per nessuna macchina.
                 const auto* known = base_.machine(m.id);
                 if (known && base_.protocolOf(*known) == m.protocol) continue;
-                if (!known || !PlcDataProvider::validate(m.protocol == "opc_ua" ? known->opcua : known->ethernetIp).empty())
+                if (!known || !PlcDataProvider::validate(known->*kPlcProtocols[static_cast<std::size_t>(protocol)].mapping).empty())
                     throw std::runtime_error(m.code + ": collegare prima le variabili dalla pagina Variabili PLC");
             }
             base_ = im::saveSetup(base_, setup);

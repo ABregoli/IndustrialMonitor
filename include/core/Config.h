@@ -88,7 +88,7 @@ struct AppConfig {
     const ShiftConfig* shift(int id) const;
     const OperatorConfig* operatorById(int id) const;
     const std::string& protocolOf(const MachineConfig& m) const { return m.protocol.empty() ? liveProtocol : m.protocol; }
-    std::string liveSourceName() const;      // "Modbus TCP", "OPC UA", "EtherNet/IP" o piu' d'uno
+    std::string liveSourceName() const;      // "OPC UA", "Modbus TCP + Siemens S7"...
     std::string machineLabel(int id) const;  // "M01 Pressa 250T"
 
     // Macchine usate dal simulatore: applica machineCount, generando
@@ -100,7 +100,7 @@ struct AppConfig {
 // si gestiscono con PlcMapping, qui si sa solo se ci sono.
 struct MachineSetup {
     MachineConfig config;  // protocol e' sempre indicato
-    bool opcua = false, ethernetIp = false;
+    unsigned mapped = 0;   // bit i = variabili collegate per kPlcProtocols[i]
 };
 
 // Tutto cio' che l'amministratore modifica dalla pagina Stabilimento. Id 0 = elemento nuovo.

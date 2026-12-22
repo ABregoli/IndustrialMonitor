@@ -212,7 +212,7 @@ TEST(Setup, SavesEverythingAndKeepsTheRest) {
     savePlcMapping(d.str(), 2, map);
     const auto before = loadConfig(d.str());
     auto s = setupOf(before);
-    EXPECT_TRUE(s.machines[1].opcua);
+    EXPECT_EQ(s.machines[1].mapped, 1u);
     EXPECT_TRUE(s.machines[1].config.opcua.endpointUrl.empty());  // le variabili non passano da qui
     s.plantName = "  Officina è  ";
     s.pollIntervalMs = 700;

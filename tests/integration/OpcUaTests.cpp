@@ -7,7 +7,7 @@
 #include "../TestSupport.h"
 #include "communication/AcquisitionService.h"
 #include "communication/CompositeDataProvider.h"
-#include "communication/OpcUaDataProvider.h"
+#include "communication/PlcDataProvider.h"
 #include "communication/PlcExplorer.h"
 #include "core/Application.h"
 #include "network/PlantServer.h"
@@ -17,6 +17,11 @@ using namespace im;
 using test::OpcUaServer, test::ServerOptions, test::kNamespace, test::freePort;
 
 namespace {
+struct OpcUaDataProvider : PlcDataProvider {
+    OpcUaDataProvider(const std::vector<MachineConfig>& machines, const OpcUaClient::Options& options)
+        : PlcDataProvider(kPlcProtocols[0], machines, [&](const std::string& url) { return std::make_unique<OpcUaClient>(url, options); }) {}
+};
+
 std::string node(const std::string& name) { return std::string("nsu=") + kNamespace + ";s=" + name; }
 
 MachineConfig opcuaMachine(int id, const std::string& url) {

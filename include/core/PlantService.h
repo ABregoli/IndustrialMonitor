@@ -11,11 +11,10 @@
 namespace im {
 
 // Variabili di una macchina, come scritte in machines.json.
-struct MachineMapping {
+struct MachineMapping : PlcMappings {
     int machineId = 0;
     std::string label;
-    std::string protocol;  // in uso: "modbus_tcp", "opc_ua" o "ethernet_ip"
-    PlcMapping opcua, ethernetIp;
+    std::string protocol;  // in uso: "modbus_tcp" o uno di kPlcProtocols
 };
 
 // Tutto cio' che l'interfaccia chiede allo stabilimento. Due realizzazioni:

@@ -59,7 +59,10 @@ void requireOneOf(const std::string& v, std::initializer_list<const char*> allow
 }
 
 void requireProtocol(const std::string& p, const std::string& file, const std::string& field) {
-    requireOneOf(p, {"modbus_tcp", "opc_ua", "ethernet_ip"}, file, field);
+    if (p == "modbus_tcp" || plcProtocolIndex(p) >= 0) return;
+    std::string list = "modbus_tcp";
+    for (const auto& x : kPlcProtocols) list += std::string(", ") + x.id;
+    fail(file, field + " '" + p + "': valori ammessi " + list);
 }
 
 void requireRange(double v, double lo, double hi, const std::string& file, const std::string& field) {
@@ -283,8 +286,8 @@ MachineConfig parseMachine(const json& x) {
     }
     m.protocol = x.value("protocol", "");
     if (!m.protocol.empty()) requireProtocol(m.protocol, f, m.code + ".protocol");
-    if (const auto u = x.find("opcua"); u != x.end()) m.opcua = parsePlc(*u, m.code + ".opcua");
-    if (const auto u = x.find("ethernetip"); u != x.end()) m.ethernetIp = parsePlc(*u, m.code + ".ethernetip");
+    for (const auto& p : kPlcProtocols)
+        if (const auto u = x.find(p.section); u != x.end()) m.*p.mapping = parsePlc(*u, m.code + "." + p.section);
     return m;
 }
 
@@ -344,8 +347,8 @@ void validateSimulation(const SimulationSettings& sim) {
 std::string AppConfig::liveSourceName() const {
     const auto uses = [this](const char* p) { return std::any_of(machines.begin(), machines.end(), [&](const auto& m) { return protocolOf(m) == p; }); };
     std::string out;
-    for (const auto& [key, label] : {std::pair{"modbus_tcp", "Modbus TCP"}, {"opc_ua", "OPC UA"}, {"ethernet_ip", "EtherNet/IP"}})
-        if (uses(key)) out += (out.empty() ? "" : " + ") + std::string(label);
+    if (uses("modbus_tcp")) out = "Modbus TCP";
+    for (const auto& p : kPlcProtocols) if (uses(p.id)) out += (out.empty() ? "" : " + ") + std::string(p.label);
     return out.empty() ? "Modbus TCP" : out;
 }
 
@@ -454,12 +457,13 @@ void saveNetworkSettings(const std::string& directory, const NetworkSettings& n)
 
 void savePlcMapping(const std::string& directory, int machineId, const PlcMapping& m) {
     const std::string f = "machines.json";
+    const auto& protocol = kPlcProtocols.at(static_cast<std::size_t>(plcProtocolOfUrl(m.endpointUrl)));
     auto root = readJson<ordered_json>(directory, f);
     guarded(f, [&] {
         for (auto& x : root.at("machines")) {
             if (x.at("id") != machineId) continue;
-            x["protocol"] = m.etherNetIp() ? "ethernet_ip" : "opc_ua";
-            auto& o = x[m.etherNetIp() ? "ethernetip" : "opcua"];
+            x["protocol"] = protocol.id;
+            auto& o = x[protocol.section];
             o["endpointUrl"] = m.endpointUrl;
             auto nodes = ordered_json::object();
             for (const auto& [name, node] : {std::pair{"status", &m.status}, {"reason", &m.reason}, {"total", &m.total}, {"good", &m.good}, {"scrap", &m.scrap}, {"speed", &m.speed}, {"cycle", &m.cycle}})
@@ -597,9 +601,10 @@ PlantSetup setupOf(const AppConfig& c) {
     s.operators = c.operators;
     s.alarms = c.alarms;
     for (const auto& m : c.machines) {
-        MachineSetup x{m, !m.opcua.endpointUrl.empty(), !m.ethernetIp.endpointUrl.empty()};
+        MachineSetup x{m};
+        for (std::size_t i = 0; i < kPlcProtocols.size(); ++i) if (!(m.*kPlcProtocols[i].mapping).endpointUrl.empty()) x.mapped |= 1u << i;
         x.config.protocol = c.protocolOf(m);
-        x.config.opcua = x.config.ethernetIp = {};
+        static_cast<PlcMappings&>(x.config) = {};
         s.machines.push_back(std::move(x));
     }
     return s;

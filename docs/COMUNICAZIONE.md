@@ -7,6 +7,8 @@ Pagina "Variabili PLC", per manutentori e amministratori:
 1. Scegliere la macchina e il protocollo, scrivere l'indirizzo del PLC e premere Collega:
    - **OPC UA**: `opc.tcp://192.168.0.10:4840`
    - **EtherNet/IP**: basta l'indirizzo IP, `192.168.0.10`. Se la CPU non è nello slot 0 aggiungere il percorso: `192.168.0.10/1,3` per lo slot 3.
+   - **Schneider Modbus**: `192.168.0.10`, oppure `192.168.0.10/1` se l'unità Modbus non è 255.
+   - **Siemens S7**: `192.168.0.10`, oppure `192.168.0.10/0,3` per indicare rack 0 e slot 3.
 2. A sinistra aprire le cartelle del PLC. I valori si aggiornano ogni 2 secondi, utile per riconoscere la variabile giusta.
 3. A destra scegliere il dato (stato, pezzi totali...) e fare clic sulla variabile a sinistra: il programma passa da solo al dato successivo. Servono lo stato e almeno due contatori fra totali, buoni e scartati.
 4. Per ogni allarme premere "Aggiungi allarme", scegliere la variabile e indicare quale allarme segnala.
@@ -15,12 +17,12 @@ Pagina "Variabili PLC", per manutentori e amministratori:
 
 Una variabile non visibile nell'elenco si può scrivere a mano nel campo sotto la tabella. Una cartella mostra al massimo 2000 elementi. La pagina scrive in `config/machines.json`, descritto sotto; con la versione server-client, in quello del server. I registri Modbus si configurano nel file.
 
-Per provarla senza PLC, dopo la compilazione: `build\vs2022\tests\Release\opcua_demo_server.exe` avvia un PLC simulato su `opc.tcp://127.0.0.1:4840`, `eip_demo_server.exe` uno EtherNet/IP su `127.0.0.1`.
+Per provarla senza PLC, dopo la compilazione: `build\vs2022\tests\Release\opcua_demo_server.exe` avvia un PLC simulato su `opc.tcp://127.0.0.1:4840`, `eip_demo_server.exe` uno EtherNet/IP su `127.0.0.1`, `memory_demo_server.exe` uno Schneider e uno Siemens su `127.0.0.1`.
 
 ## Passare a LIVE
 
-1. In `config/application.json`, `live.protocol` indica il protocollo predefinito: `modbus_tcp`, `opc_ua` oppure `ethernet_ip`.
-2. In `config/machines.json` compilare per ogni macchina la sezione `modbus`, `opcua` o `ethernetip`. Il campo facoltativo `"protocol"` di una macchina prevale su quello predefinito, quindi lo stesso stabilimento può usare più protocolli.
+1. In `config/application.json`, `live.protocol` indica il protocollo predefinito: `modbus_tcp`, `opc_ua`, `ethernet_ip`, `schneider_modbus` oppure `siemens_s7`.
+2. In `config/machines.json` compilare per ogni macchina la sezione `modbus`, `opcua`, `ethernetip`, `schneider` o `s7`. Il campo facoltativo `"protocol"` di una macchina prevale su quello predefinito, quindi lo stesso stabilimento può usare più protocolli.
 3. In Impostazioni scegliere LIVE, oppure scrivere `"mode": "LIVE"` in `config/application.json`.
 
 Le macchine non raggiungibili appaiono OFFLINE e vengono ritentate con attesa crescente. Più macchine possono condividere lo stesso gateway o server.
@@ -28,6 +30,8 @@ Le macchine non raggiungibili appaiono OFFLINE e vengono ritentate con attesa cr
 I file già presenti accanto all'eseguibile non vengono sostituiti dagli aggiornamenti: se manca la sezione `live.opcua` valgono i valori predefiniti riportati sotto.
 
 ## Modbus TCP: mappa registri
+
+Questa mappa fissa va preparata nel PLC. Per leggere le variabili già presenti in un PLC Schneider usare invece "Schneider Modbus", descritto più avanti.
 
 14 holding register consecutivi per macchina (funzione 03), a partire da `baseRegister`. I valori a 32 bit hanno la parola alta per prima.
 
@@ -162,6 +166,78 @@ I singoli bit di un intero non compaiono nell'elenco: scegliere la variabile e a
 - Sui Logix il tag deve avere "External Access" diverso da None.
 - EtherNet/IP non cifra e non chiede credenziali: tenere il PLC su una rete isolata.
 - Testi, date e strutture intere non sono utilizzabili come dati.
+
+## Schneider (Modbus TCP)
+
+Legge parole e bit interni dei PLC Schneider con porta Ethernet. Il programma legge soltanto (funzioni 03 e 01). Modbus RTU su linea seriale non è gestito.
+
+```json
+{
+  "id": 1, "code": "M01",
+  "protocol": "schneider_modbus",
+  "schneider": {
+    "endpointUrl": "modbus://192.168.0.10",
+    "nodes": { "status": "%MW0", "total": "%MW2:DINT", "good": "%MW4:DINT", "speed": "%MW6:REAL" },
+    "alarms": [ { "node": "%M5", "code": 107 }, { "node": "%MW20:4" } ]
+  }
+}
+```
+
+`endpointUrl` ha la forma `modbus://host[:porta][/unità]`; valori predefiniti: porta 502, unità 255.
+
+| Indirizzo | Significato |
+|---|---|
+| `%MW100` | parola senza segno; `%MW100:INT` con segno |
+| `%MW100:DINT`, `%MW100:UDINT` | intero a 32 bit in %MW100 e %MW101 |
+| `%MW100:REAL` | numero con virgola in %MW100 e %MW101 |
+| `%MW100.3` | bit 3 della parola |
+| `%M10` | bit interno |
+| `%MW20:4` | quattro parole consecutive, per i codici di allarme |
+
+- Nel PLC le variabili devono avere un indirizzo %MW o %M: quelle senza indirizzo non si leggono via Modbus.
+- %MD e %MF non sono accettati, perché indicano parole diverse secondo il modello. Scrivere la prima parola con `:DINT` o `:REAL`.
+- Nei valori a 32 bit la parola bassa è la prima. Controllare il "Valore attuale" prima di salvare.
+- Modbus non fornisce i nomi: l'elenco a sinistra mostra gli indirizzi con il loro valore.
+
+## Siemens (S7, libreria snap7)
+
+Legge blocchi dati, merker, ingressi e uscite di S7-300, S7-400, S7-1200 e S7-1500. Il programma legge soltanto. LOGO! e S7-200 non sono gestiti.
+
+```json
+{
+  "id": 2, "code": "M02",
+  "protocol": "siemens_s7",
+  "s7": {
+    "endpointUrl": "s7://192.168.0.20",
+    "nodes": { "status": "DB1.DBW0", "total": "DB1.DBD2", "good": "DB1.DBD6", "speed": "DB1.DBD10:REAL" },
+    "alarms": [ { "node": "DB1.DBX14.0", "code": 107 }, { "node": "DB1.DBW20:4" } ]
+  }
+}
+```
+
+`endpointUrl` ha la forma `s7://host[:porta][/rack,slot]`; la porta predefinita è 102. Senza rack e slot si provano gli slot 1, 2 e 0 del rack 0.
+
+| Indirizzo | Significato |
+|---|---|
+| `DB1.DBW10` | parola senza segno; `DB1.DBW10:INT` con segno |
+| `DB1.DBD4` | 32 bit senza segno; `:DINT` con segno, `:REAL` con virgola |
+| `DB1.DBB2` | byte |
+| `DB1.DBX0.3` | bit |
+| `MW20`, `M0.1`, `IW2`, `QW4` | merker, ingressi e uscite (anche `EW2`, `AW4`) |
+| `DB1.DBW20:4` | quattro parole consecutive |
+
+Su S7-1200 e S7-1500, in TIA Portal:
+
+1. Proprietà della CPU, Protezione e sicurezza: consentire l'accesso tramite PUT/GET da partner remoti. Questo permette a qualunque dispositivo in rete di leggere e scrivere nel PLC: tenerlo su una rete isolata.
+2. Proprietà del blocco dati, Attributi: togliere "Accesso ottimizzato al blocco", poi compilare e caricare.
+
+Se non è possibile, usare OPC UA quando la CPU lo offre. Se il PLC non fornisce l'elenco dei blocchi, il programma cerca quelli da DB1 a DB999; gli altri si scrivono a mano.
+
+`snap7.dll` deve restare nella cartella di `IndustrialMonitor.exe`: copiando il programma, copiare tutta la cartella.
+
+### Limiti di Schneider e Siemens
+
+Provati solo con PLC simulati, non con PLC fisici. I due protocolli non cifrano e non chiedono credenziali.
 
 ## Aggiungere una sorgente
 

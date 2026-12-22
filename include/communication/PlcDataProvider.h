@@ -14,7 +14,7 @@
 
 namespace im {
 
-// Crea il client adatto all'indirizzo: "opc.tcp://" oppure "eip://". Le opzioni
+// Crea il client adatto allo schema dell'indirizzo (kPlcProtocols). Le opzioni
 // OPC UA sono chieste solo se servono. Lancia se l'indirizzo non e' valido.
 std::unique_ptr<PlcClient> createPlcClient(const std::string& endpointUrl, const std::function<OpcUaClient::Options()>& opcua, int timeoutMs);
 
@@ -23,6 +23,9 @@ std::unique_ptr<PlcClient> createPlcClient(const std::string& endpointUrl, const
 // nodi e lancia std::runtime_error indicando macchina e campo.
 class PlcDataProvider : public IDataProvider {
 public:
+    using Factory = std::function<std::unique_ptr<PlcClient>(const std::string& endpointUrl)>;
+    PlcDataProvider(const PlcProtocol& protocol, const std::vector<MachineConfig>& machines, const Factory& create);
+
     RunMode mode() const override { return RunMode::Live; }
     std::string name() const override { return name_; }
     void connect() override;
@@ -39,11 +42,6 @@ public:
     static std::vector<std::string> nodes(const PlcMapping& m);
     // Lancia std::runtime_error se manca un dato indispensabile.
     static MachineSample decode(const PlcMapping& mapping, int machineId, const PlcClient::Value* values);
-
-protected:
-    using Factory = std::function<std::unique_ptr<PlcClient>(const std::string& endpointUrl)>;
-    // `section` e' il nome della mappatura in machines.json e la categoria nel log.
-    PlcDataProvider(std::string name, std::string section, const std::vector<MachineConfig>& machines, PlcMapping MachineConfig::* mapping, const Factory& create);
 
 private:
     struct Machine {
