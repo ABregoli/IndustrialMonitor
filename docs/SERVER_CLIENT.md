@@ -14,6 +14,14 @@ Un PC senza server impostato lavora da solo: accesso, utenti, dati e mappatura d
 
 ## Installare il server
 
+Con l'installatore: scegliere "Server" e, se i client sono nella stessa rete, "Consenti i client nel firewall". Al termine una finestra chiede nome e password dell'amministratore del server e mostra l'impronta da annotare. Il server è un servizio di Windows (`IndustrialMonitorServer`) e parte con il PC.
+
+- I dati sono in `C:\ProgramData\IndustrialMonitorServer`, accessibili solo agli amministratori del PC e al servizio.
+- "Configura server" nel menu Start aggiunge un amministratore o ne reimposta la password e mostra di nuovo l'impronta. Il server si riavvia.
+- La regola del firewall vale per la sottorete locale, su reti private o di dominio. Per client in altre sottoreti va ampliata a mano.
+
+Senza installatore:
+
 1. Copiare la cartella del programma sul PC server e configurare macchine e modalità in `config`.
 2. Creare l'amministratore:
 
@@ -36,7 +44,7 @@ Un PC senza server impostato lavora da solo: accesso, utenti, dati e mappatura d
 | `--admin` | crea un amministratore, o ne reimposta la password se il nome esiste |
 | `--fingerprint` | mostra l'impronta del certificato |
 
-Il server è un programma a console, non un servizio di Windows. Per avviarlo con il PC si può usare l'Utilità di pianificazione, con attivazione all'avvio del sistema.
+Avviato a mano, il server è un programma a console. Per avviarlo con il PC si può usare l'Utilità di pianificazione, con attivazione all'avvio del sistema.
 
 ## Collegare un client
 

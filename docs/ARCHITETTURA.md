@@ -123,6 +123,7 @@ Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTarget
 - `cmake/Modules.cmake`: una libreria per modulo, con dipendenze pubbliche e private.
 - `cmake/EmbedMigrations.cmake`: incorpora le migrazioni SQL.
 - `cmake/CopyRuntimeFiles.cmake`: copia configurazione e temi accanto all'eseguibile senza sovrascrivere le modifiche dell'utente.
+- `cmake/BuildInstaller.cmake` e `installer/`: installatore NSIS 3.13 (licenza zlib, scaricato solo per questo passo).
 - `CMakePresets.json`: preset `vs2022`, con build e test `debug` e `release`.
 
 ## 5. Piano di implementazione
@@ -148,4 +149,4 @@ Le undici fasi e l'ordine effettivamente seguito sono in [FASI.md](FASI.md).
 - Il riconoscimento degli allarmi è registrato nell'applicazione e non viene scritto nel PLC.
 - All'arresto gli allarmi e gli stati aperti vengono chiusi: il tempo a programma spento è "dato mancante", non fermo.
 - I dati registrati da un client durante l'assenza del server restano su quel PC.
-- Il server è un programma a console, non un servizio di Windows.
+- L'installatore e gli eseguibili non hanno una firma digitale.
