@@ -1,0 +1,317 @@
+#include "core/Application.h"
+
+#include <algorithm>
+#include <filesystem>
+
+#include "communication/ModbusDataProvider.h"
+#include "core/Path.h"
+#include "core/Time.h"
+#include "logging/Log.h"
+
+namespace im {
+
+Application::Application(AppConfig config, std::string baseDirectory, IUiDispatcher& ui, LiveProviderFactory liveFactory)
+    : baseDirectory_(std::move(baseDirectory)), ui_(ui), liveFactory_(std::move(liveFactory)), base_(std::move(config)) {
+    auto active = std::make_shared<AppConfig>(base_);
+    if (base_.mode == RunMode::Simulation) active->machines = base_.simulatedMachines();
+    active_ = std::move(active);
+}
+
+Application::~Application() { stop(); }
+
+void Application::start() { lifecycle_.submit([this] { startPipeline(); }); }
+
+void Application::stop() {
+    if (stopped_) return;
+    stopped_ = true;
+    abort_ = true;
+    ready_ = false;
+    lifecycle_.stop(false);
+    stopPipeline();
+    statistics_.stop(false);
+    read_ = {};
+    log::info("app", "arresto completato");
+}
+
+std::shared_ptr<const AppConfig> Application::config() const {
+    std::lock_guard lock(configMutex_);
+    return active_;
+}
+
+void Application::updateBase(const std::function<void(AppConfig&)>& change) {
+    std::lock_guard lock(configMutex_);
+    change(base_);
+    auto next = std::make_shared<AppConfig>(base_);
+    if (base_.mode == RunMode::Simulation) next->machines = base_.simulatedMachines();
+    active_ = std::move(next);
+    try {
+        saveUserSettings(base_);
+    } catch (const std::exception& e) {
+        log::error("config", "salvataggio impostazioni non riuscito errore={}", e.what());
+    }
+}
+
+const ScenarioConfig& Application::scenarioOf(const AppConfig& c) {
+    static const ScenarioConfig neutral{"normal", "Produzione normale"};
+    const auto it = std::find_if(c.scenarios.begin(), c.scenarios.end(), [&](const auto& s) { return s.id == c.simulation.scenario; });
+    return it == c.scenarios.end() ? neutral : *it;
+}
+
+std::string Application::databasePath(RunMode mode) const {
+    // File distinti: dati simulati e dati reali non si mescolano mai.
+    const auto dir = pathFromUtf8(baseDirectory_) / pathFromUtf8(config()->dataPath);
+    return pathToUtf8(dir / (mode == RunMode::Simulation ? "simulation.db" : "live.db"));
+}
+
+std::string Application::exportDirectory() const {
+    const auto dir = pathFromUtf8(baseDirectory_) / pathFromUtf8(config()->exportPath);
+    std::filesystem::create_directories(dir);
+    return pathToUtf8(dir);
+}
+
+void Application::status(const std::string& message, bool ready) {
+    ui_.post([this, message, ready] { if (onStatus) onStatus(message, ready); });
+}
+
+// ---- Ciclo di vita ---------------------------------------------------------
+
+std::unique_ptr<IDataProvider> Application::createProvider(const AppConfig& c) {
+    if (c.mode == RunMode::Simulation) {
+        auto p = std::make_unique<SimulatorDataProvider>(engine_, c.simulation.updateIntervalMs);
+        simulator_ = p.get();
+        return p;
+    }
+    if (liveFactory_) return liveFactory_(c);
+    if (c.liveProtocol == "modbus_tcp") return std::make_unique<ModbusDataProvider>(c.machines, c.liveTimeoutMs);
+    throw std::runtime_error("protocollo LIVE non supportato: " + c.liveProtocol);
+}
+
+void Application::startPipeline() {
+    const auto cfg = config();
+    const AppConfig& c = *cfg;
+    try {
+        status("Apertura database...", false);
+        const std::string path = databasePath(c.mode);
+        std::filesystem::create_directories(pathFromUtf8(path).parent_path());
+        auto db = std::make_unique<Database>(path, Database::Access::ReadWrite);
+        if (const auto check = db->integrityCheck(); check != "ok") throw std::runtime_error("database danneggiato: " + check);
+        migrate(*db);
+
+        const TimeMs now = timeutil::now();
+        {
+            Repository repo(*db);
+            repo.syncConfiguration(c, c.machines);
+            repo.closeDangling();
+            repo.purgeBefore(now - c.retentionDays * timeutil::kDay);
+            const TimeMs last = std::min(repo.lastRecordedTime(), now);
+
+            TimeMs from = now;
+            if (c.mode == RunMode::Simulation) {
+                from = std::max(last, now - c.simulation.historyDays * timeutil::kDay);
+                std::vector<int> operators;
+                for (const auto& o : c.operators) operators.push_back(o.id);
+                // Il seme cambia con il punto di ripresa, altrimenti ogni riavvio ripeterebbe la stessa sequenza.
+                engine_ = std::make_shared<SimulationEngine>(c.machines, c.alarms, operators,
+                                                             c.simulation.seed + static_cast<std::uint64_t>(last / 1000));
+                engine_->configure(c.simulation, scenarioOf(c));
+            }
+
+            RecordSinks sinks;
+            sinks.production = [this, &repo](const ProductionRecord& r) { writer_ ? writer_->write(r) : repo.insertProduction(r); };
+            sinks.state = [this, &repo](const StateRecord& r) { writer_ ? writer_->write(r) : repo.upsertState(r); };
+            sinks.alarm = [this, &repo](const AlarmEvent& e) { writer_ ? writer_->write(e) : repo.upsertAlarm(e); };
+            processor_ = std::make_unique<DataProcessor>(c, c.historyIntervalSec, repo.maxStateId() + 1, repo.maxAlarmId() + 1, sinks);
+
+            // Riprende i totali del turno in corso gia' presenti nel database.
+            const ShiftInstance shift = processor_->calendar().resolve(from);
+            std::map<int, OeeSums> sums;
+            for (const auto& g : repo.groupedSums(shift.start, from, timeutil::kDay, 0, false)) sums[g.machineId] += g.sums;
+            for (const auto& [id, s] : sums) processor_->production().restoreShift(id, shift, s);
+
+            if (now - from > timeutil::kMinute) generateHistory(repo, *db, from, now);
+            processor_->production().setIntervalSec(c.liveIntervalSec);
+            if (abort_) return;
+        }
+        writer_ = std::make_unique<DatabaseWorker>(std::move(db), c.commitIntervalMs);
+        queue_ = std::make_unique<ThreadSafeQueue<AcquisitionSnapshot>>(600);
+        processing_ = std::thread([this] { processingLoop(); });
+        AcquisitionService::Options options{c.pollIntervalMs, c.reconnectMinMs, c.reconnectMaxMs};
+        acquisition_ = std::make_unique<AcquisitionService>(createProvider(c), options, [q = queue_.get()](AcquisitionSnapshot s) { q->push(std::move(s)); });
+        ready_ = true;
+        log::info("app", "pipeline avviata modalita={} macchine={}", toString(c.mode), c.machines.size());
+        status("", true);
+    } catch (const std::exception& e) {
+        log::error("app", "avvio pipeline non riuscito errore={}", e.what());
+        status(std::string("Errore: ") + e.what(), false);
+    }
+}
+
+void Application::generateHistory(Repository&, Database& db, TimeMs from, TimeMs to) {
+    constexpr TimeMs step = 10 * timeutil::kSecond;
+    log::info("simulator", "generazione storico da={} a={}", timeutil::format(from), timeutil::format(to));
+    TimeMs t = from;
+    while (t + step <= to && !abort_) {
+        const TimeMs chunkEnd = std::min(to, t + timeutil::kDay);
+        const int percent = static_cast<int>((t - from) * 100 / std::max<TimeMs>(1, to - from));
+        status("Generazione dello storico simulato... " + std::to_string(percent) + "%", false);
+        db.transaction([&] {
+            for (; t + step <= chunkEnd; t += step) {
+                engine_->step(t + step, static_cast<double>(step) / 1000.0);
+                processor_->process(engine_->snapshot(t + step));
+            }
+            processor_->production().flushAll();
+        });
+        if (chunkEnd == to) break;
+    }
+}
+
+void Application::stopPipeline() {
+    ready_ = false;
+    if (acquisition_) acquisition_->stop();
+    acquisition_.reset();
+    simulator_ = nullptr;
+    if (queue_) queue_->close();
+    if (processing_.joinable()) processing_.join();
+    queue_.reset();
+    if (processor_ && writer_) processor_->finish();
+    if (writer_) writer_->stop();
+    processor_.reset();
+    writer_.reset();
+    engine_.reset();
+}
+
+void Application::processingLoop() {
+    const RunMode mode = config()->mode;
+    const std::string source = mode == RunMode::Simulation ? "Simulatore" : config()->liveProtocol;
+    while (auto snapshot = queue_->pop()) {
+        try {
+            processor_->process(*snapshot);
+            // Se c'e' arretrato si pubblica solo l'ultimo stato.
+            if (queue_->size() == 0) publish(processor_->plantSnapshot(mode, source));
+        } catch (const std::exception& e) {
+            log::error("processing", "campione scartato errore={}", e.what());
+        }
+    }
+}
+
+void Application::publish(PlantSnapshotPtr snapshot) {
+    {
+        std::lock_guard lock(publishMutex_);
+        latest_ = std::move(snapshot);
+        if (publishPending_) return;
+        publishPending_ = true;
+    }
+    ui_.post([this] {
+        PlantSnapshotPtr s;
+        {
+            std::lock_guard lock(publishMutex_);
+            s = latest_;
+            publishPending_ = false;
+        }
+        if (onSnapshot && s) onSnapshot(s);
+    });
+}
+
+// ---- Comandi ---------------------------------------------------------------
+
+void Application::setMode(RunMode mode) {
+    lifecycle_.submit([this, mode] {
+        if (config()->mode == mode) return;
+        stopPipeline();
+        updateBase([&](AppConfig& c) { c.mode = mode; });
+        startPipeline();
+    });
+}
+
+void Application::setSimulation(const SimulationSettings& settings) {
+    lifecycle_.submit([this, settings] {
+        const bool restart = settings.machineCount != config()->simulation.machineCount && config()->mode == RunMode::Simulation;
+        if (restart) stopPipeline();
+        updateBase([&](AppConfig& c) { c.simulation = settings; });
+        if (restart) startPipeline();
+        else if (simulator_) simulator_->configure(settings, scenarioOf(*config()));
+        log::info("simulator", "parametri aggiornati scenario={} macchine={}", settings.scenario, settings.machineCount);
+    });
+}
+
+void Application::setThresholds(double good, double warning) {
+    updateBase([&](AppConfig& c) { c.thresholdGood = good; c.thresholdWarning = std::min(warning, good); });
+}
+
+void Application::acknowledgeAlarm(std::int64_t id, int operatorId) {
+    lifecycle_.submit([this, id, operatorId] {
+        if (!processor_ || !writer_) return;
+        const bool ok = processor_->alarms().acknowledge(id, operatorId, timeutil::now());
+        log::info("alarms", "riconoscimento id={} operatore={} esito={}", id, operatorId, ok);
+    });
+}
+
+Repository& Application::reader() {
+    const std::string path = databasePath(config()->mode);
+    if (!read_.repo || read_.path != path) {
+        read_.repo.reset();
+        read_.db = std::make_unique<Database>(path, Database::Access::ReadOnly);
+        read_.repo = std::make_unique<Repository>(*read_.db);
+        read_.path = path;
+    }
+    return *read_.repo;
+}
+
+void Application::requestAnalytics(const FilterState& filter, std::function<void(std::shared_ptr<const AnalyticsResult>)> done) {
+    if (!ready_) return;
+    statistics_.submit([this, filter, done = std::move(done)] {
+        if (!ready_) return;
+        const auto c = config();
+        const ShiftCalendar calendar(c->shifts);
+        auto result = std::make_shared<const AnalyticsResult>(analytics::compute(reader(), *c, calendar, filter, timeutil::now()));
+        log::debug("statistics", "analisi completata ms={:.1f} punti={} allarmi={}", result->computeMs, result->trend.size(), result->alarmEvents.size());
+        ui_.post([done, result] { done(result); });
+    }, "analytics");
+}
+
+void Application::requestAlarmPage(const AlarmQuery& query, std::function<void(AlarmPage)> done) {
+    if (!ready_) return;
+    statistics_.submit([this, query, done = std::move(done)] {
+        if (!ready_) return;
+        auto page = std::make_shared<AlarmPage>(reader().alarmPage(query, timeutil::now()));
+        ui_.post([done, page] { done(std::move(*page)); });
+    }, "alarm-page");
+}
+
+void Application::requestReport(ReportType type, const FilterState& filter, bool pdf, const std::string& path, FileCallback done) {
+    if (!ready_) { done(path, "Il sistema non è ancora pronto"); return; }
+    statistics_.submit([this, type, filter, pdf, path, done = std::move(done)] {
+        std::string error;
+        try {
+            const auto c = config();
+            const ShiftCalendar calendar(c->shifts);
+            const auto data = analytics::compute(reader(), *c, calendar, filter, timeutil::now());
+            const auto doc = report::build(type, reader(), *c, data);
+            if (pdf) report::savePdf(doc, path); else report::saveCsv(doc, c->csv, path);
+            log::info("export", "report creato tipo={} file={}", report::fileStem(type), path);
+        } catch (const std::exception& e) {
+            error = e.what();
+            log::error("export", "report non creato errore={}", error);
+        }
+        ui_.post([done, path, error] { done(path, error); });
+    });
+}
+
+void Application::backupDatabase(const std::string& path, FileCallback done) {
+    lifecycle_.submit([this, path, done = std::move(done)] {
+        if (!writer_) { ui_.post([done, path] { done(path, "Database non disponibile"); }); return; }
+        writer_->run([this, path, done](Database& db, Repository&) {
+            std::string error;
+            try {
+                db.backupTo(path);
+                log::info("database", "backup completato file={}", path);
+            } catch (const std::exception& e) {
+                error = e.what();
+                log::error("database", "backup non riuscito errore={}", error);
+            }
+            ui_.post([done, path, error] { done(path, error); });
+        });
+    });
+}
+
+}  // namespace im

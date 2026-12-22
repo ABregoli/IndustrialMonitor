@@ -1,0 +1,10 @@
+{
+  "scenarios": [
+    { "id": "normal",          "name": "Produzione normale",   "speed": 1.0,  "alarms": 1.0, "stops": 1.0, "scrap": 1.0 },
+    { "id": "optimal",         "name": "Condizioni ottimali",  "speed": 1.03, "alarms": 0.3, "stops": 0.6, "scrap": 0.4 },
+    { "id": "high_alarms",     "name": "Allarmi frequenti",    "speed": 0.97, "alarms": 4.0, "stops": 1.2, "scrap": 1.3 },
+    { "id": "low_performance", "name": "Velocità ridotta",     "speed": 0.72, "alarms": 1.2, "stops": 1.0, "scrap": 1.1 },
+    { "id": "quality_crisis",  "name": "Crisi qualità",        "speed": 0.98, "alarms": 1.2, "stops": 1.0, "scrap": 6.0 },
+    { "id": "line_failure",    "name": "Guasto sulla Linea A", "speed": 1.0,  "alarms": 6.0, "stops": 3.0, "scrap": 2.0, "lineId": 1 }
+  ]
+}

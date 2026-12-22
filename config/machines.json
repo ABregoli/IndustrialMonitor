@@ -1,0 +1,114 @@
+{
+  "machines": [
+    {
+      "id": 1,
+      "code": "M01",
+      "name": "Pressa 250T",
+      "description": "Pressa meccanica per stampaggio lamiera",
+      "lineId": 1,
+      "oee": {"idealCycleSec": 6.0, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 3952,
+      "simulation": {"speedRatio": 0.94, "scrapRate": 0.012, "alarmMtbfMin": 150, "microStopMtbfMin": 22},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 1, "baseRegister": 0}
+    },
+    {
+      "id": 2,
+      "code": "M02",
+      "name": "Pressa 400T",
+      "description": "Pressa idraulica ad alto tonnellaggio",
+      "lineId": 1,
+      "oee": {"idealCycleSec": 8.0, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 2964,
+      "simulation": {"speedRatio": 0.9, "scrapRate": 0.018, "alarmMtbfMin": 110, "microStopMtbfMin": 30},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 2, "baseRegister": 0}
+    },
+    {
+      "id": 3,
+      "code": "M03",
+      "name": "Tornio CNC",
+      "description": "Tornio a controllo numerico bimandrino",
+      "lineId": 1,
+      "oee": {"idealCycleSec": 24.0, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 988,
+      "simulation": {"speedRatio": 0.82, "scrapRate": 0.035, "alarmMtbfMin": 60, "microStopMtbfMin": 45},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 3, "baseRegister": 0}
+    },
+    {
+      "id": 4,
+      "code": "M04",
+      "name": "Fresatrice CNC",
+      "description": "Centro di fresatura a 5 assi",
+      "lineId": 1,
+      "oee": {"idealCycleSec": 30.0, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 790,
+      "simulation": {"speedRatio": 0.92, "scrapRate": 0.015, "alarmMtbfMin": 140, "microStopMtbfMin": 35},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 4, "baseRegister": 0}
+    },
+    {
+      "id": 5,
+      "code": "M05",
+      "name": "Robot di saldatura",
+      "description": "Isola robotizzata di saldatura MIG",
+      "lineId": 2,
+      "oee": {"idealCycleSec": 15.0, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 1581,
+      "simulation": {"speedRatio": 0.96, "scrapRate": 0.01, "alarmMtbfMin": 200, "microStopMtbfMin": 20},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 5, "baseRegister": 0}
+    },
+    {
+      "id": 6,
+      "code": "M06",
+      "name": "Assemblatrice",
+      "description": "Stazione di assemblaggio automatico",
+      "lineId": 2,
+      "oee": {"idealCycleSec": 10.0, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 2371,
+      "simulation": {"speedRatio": 0.89, "scrapRate": 0.022, "alarmMtbfMin": 90, "microStopMtbfMin": 28},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 6, "baseRegister": 0}
+    },
+    {
+      "id": 7,
+      "code": "M07",
+      "name": "Avvitatrice",
+      "description": "Stazione di avvitatura multipla",
+      "lineId": 2,
+      "oee": {"idealCycleSec": 7.5, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 3162,
+      "simulation": {"speedRatio": 0.93, "scrapRate": 0.008, "alarmMtbfMin": 170, "microStopMtbfMin": 20},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 7, "baseRegister": 0}
+    },
+    {
+      "id": 8,
+      "code": "M08",
+      "name": "Collaudo visivo",
+      "description": "Banco di controllo con visione artificiale",
+      "lineId": 3,
+      "oee": {"idealCycleSec": 5.0, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 4743,
+      "simulation": {"speedRatio": 0.97, "scrapRate": 0.028, "alarmMtbfMin": 180, "microStopMtbfMin": 18},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 8, "baseRegister": 0}
+    },
+    {
+      "id": 9,
+      "code": "M09",
+      "name": "Confezionatrice",
+      "description": "Confezionatrice flow-pack",
+      "lineId": 3,
+      "oee": {"idealCycleSec": 4.0, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 5928,
+      "simulation": {"speedRatio": 0.86, "scrapRate": 0.02, "alarmMtbfMin": 75, "microStopMtbfMin": 25},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 9, "baseRegister": 0}
+    },
+    {
+      "id": 10,
+      "code": "M10",
+      "name": "Pallettizzatore",
+      "description": "Robot di pallettizzazione a fine linea",
+      "lineId": 3,
+      "oee": {"idealCycleSec": 12.0, "targetOee": 0.85, "targetAvailability": 0.9, "targetPerformance": 0.95, "targetQuality": 0.98, "capPerformance": true, "maintenanceIsPlanned": true, "offlineIsDowntime": false, "warningIsOperating": true},
+      "shiftTarget": 1976,
+      "simulation": {"speedRatio": 0.98, "scrapRate": 0.004, "alarmMtbfMin": 260, "microStopMtbfMin": 15},
+      "modbus": {"host": "127.0.0.1", "port": 502, "unitId": 10, "baseRegister": 0}
+    }
+  ]
+}

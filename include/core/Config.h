@@ -1,0 +1,83 @@
+#pragma once
+#include <string>
+#include <vector>
+
+#include "core/Csv.h"
+#include "core/Types.h"
+
+namespace im {
+
+struct ScenarioConfig {
+    std::string id;
+    std::string name;
+    double speed = 1.0, alarms = 1.0, stops = 1.0, scrap = 1.0;
+    int lineId = 0;  // 0 = tutte le linee
+};
+
+struct SimulationSettings {
+    std::uint64_t seed = 1;
+    std::string scenario = "normal";
+    int updateIntervalMs = 1000;
+    int historyDays = 30;
+    int machineCount = 10;
+    double speedMultiplier = 1.0;
+    double cycleTimeMultiplier = 1.0;
+    double alarmRateMultiplier = 1.0;
+    double stopDurationMultiplier = 1.0;
+    double scrapRateMultiplier = 1.0;
+};
+
+struct AppConfig {
+    std::string directory;  // cartella di origine, UTF-8
+
+    std::string plantName, plantCode, company;
+    RunMode mode = RunMode::Simulation;
+    std::string dataPath = "data", logPath = "logs", exportPath = "exports";
+
+    int pollIntervalMs = 1000;
+    int maxSampleGapSec = 15;
+    int reconnectMinMs = 1000, reconnectMaxMs = 30000;
+    int liveIntervalSec = 60, historyIntervalSec = 300;
+    int commitIntervalMs = 500;
+    int retentionDays = 400;
+
+    double thresholdGood = 0.85, thresholdWarning = 0.65;
+    std::string theme = "dark";
+    std::string defaultRange = "last8h";
+    int refreshSec = 5;
+    CsvOptions csv;
+
+    std::string logLevel = "info";
+    int logMaxFileSizeMb = 5, logMaxFiles = 5;
+
+    std::string liveProtocol = "modbus_tcp";
+    int liveTimeoutMs = 1500;
+
+    SimulationSettings simulation;
+    std::vector<ScenarioConfig> scenarios;
+    std::vector<ShiftConfig> shifts;
+    std::vector<OperatorConfig> operators;
+    std::vector<LineConfig> lines;
+    std::vector<MachineConfig> machines;
+    std::vector<AlarmDefinition> alarms;
+
+    const MachineConfig* machine(int id) const;
+    const LineConfig* line(int id) const;
+    const ShiftConfig* shift(int id) const;
+    const OperatorConfig* operatorById(int id) const;
+    std::string machineLabel(int id) const;  // "M01 Pressa 250T"
+
+    // Macchine usate dal simulatore: applica machineCount, generando
+    // configurazioni aggiuntive se il numero richiesto supera quelle definite.
+    std::vector<MachineConfig> simulatedMachines() const;
+};
+
+// Carica e valida tutti i file della cartella; lancia std::runtime_error con un
+// messaggio che indica il file e il campo non valido.
+AppConfig loadConfig(const std::string& directory);
+
+// Salva in application.json i soli parametri modificabili dall'interfaccia,
+// preservando il resto del file.
+void saveUserSettings(const AppConfig& config);
+
+}  // namespace im

@@ -1,0 +1,13 @@
+{
+  "name": "Industrial Dark",
+  "colors": {
+    "background": "#0e141b", "sidebar": "#121a23", "header": "#121a23",
+    "surface": "#18202a", "surfaceAlt": "#1f2934", "surfaceHover": "#263240", "border": "#2b3745",
+    "textPrimary": "#edf1f5", "textSecondary": "#a3afbc", "textMuted": "#75828f",
+    "accent": "#338ced", "accentText": "#ffffff", "grid": "#2a3542",
+    "good": "#0aac23", "warning": "#fbb315", "serious": "#f18a59", "critical": "#dc3c3d", "info": "#338ced", "neutral": "#6b7885",
+    "seriesOee": "#338ced", "seriesAvailability": "#e76624", "seriesPerformance": "#00a888", "seriesQuality": "#d28e05",
+    "seriesTarget": "#a3afbc"
+  },
+  "fonts": { "regular": "Segoe UI", "semibold": "Segoe UI Semibold", "sizeSmall": 12, "sizeNormal": 13, "sizeTitle": 15, "sizeLarge": 26 }
+}

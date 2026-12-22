@@ -1,0 +1,7 @@
+{
+  "lines": [
+    { "id": 1, "name": "Linea A", "description": "Stampaggio e lavorazione" },
+    { "id": 2, "name": "Linea B", "description": "Assemblaggio" },
+    { "id": 3, "name": "Linea C", "description": "Confezionamento" }
+  ]
+}

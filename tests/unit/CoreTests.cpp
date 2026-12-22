@@ -1,0 +1,135 @@
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "../TestSupport.h"
+#include "analytics/Analytics.h"
+#include "core/Csv.h"
+#include "core/TaskWorker.h"
+#include "core/ThreadSafeQueue.h"
+
+using namespace im;
+
+namespace {
+void copyConfig(const test::TempDir& d) {
+    std::filesystem::copy(IM_CONFIG_DIR, pathFromUtf8(d.str()), std::filesystem::copy_options::overwrite_existing);
+}
+void replaceIn(const std::string& file, const std::string& from, const std::string& to) {
+    std::stringstream ss;
+    { std::ifstream in(pathFromUtf8(file), std::ios::binary); ss << in.rdbuf(); }
+    std::string s = ss.str();
+    const auto at = s.find(from);
+    ASSERT_NE(at, std::string::npos) << from;
+    s.replace(at, from.size(), to);
+    std::ofstream(pathFromUtf8(file), std::ios::binary) << s;
+}
+}  // namespace
+
+TEST(Config, ShippedConfigurationIsValid) {
+    const auto c = loadConfig(IM_CONFIG_DIR);
+    EXPECT_EQ(c.machines.size(), 10u);
+    EXPECT_EQ(c.lines.size(), 3u);
+    EXPECT_EQ(c.shifts.size(), 3u);
+    EXPECT_GE(c.scenarios.size(), 5u);
+}
+
+TEST(Config, ErrorsNameTheFile) {
+    test::TempDir d;
+    copyConfig(d);
+    replaceIn(d.file("machines.json"), "\"lineId\": 1", "\"lineId\": 99");
+    try {
+        loadConfig(d.str());
+        FAIL();
+    } catch (const std::runtime_error& e) {
+        EXPECT_NE(std::string(e.what()).find("machines.json"), std::string::npos);
+    }
+}
+
+TEST(Config, RejectsOutOfRangeValues) {
+    test::TempDir d;
+    copyConfig(d);
+    replaceIn(d.file("machines.json"), "\"idealCycleSec\": 6.0", "\"idealCycleSec\": 0");
+    EXPECT_THROW(loadConfig(d.str()), std::runtime_error);
+}
+
+TEST(Config, UserSettingsRoundTrip) {
+    test::TempDir d;
+    copyConfig(d);
+    auto c = loadConfig(d.str());
+    c.mode = RunMode::Live;
+    c.simulation.scenario = "optimal";
+    c.simulation.machineCount = 14;
+    c.thresholdGood = 0.9;
+    saveUserSettings(c);
+    const auto r = loadConfig(d.str());
+    EXPECT_EQ(r.mode, RunMode::Live);
+    EXPECT_EQ(r.simulation.scenario, "optimal");
+    EXPECT_DOUBLE_EQ(r.thresholdGood, 0.9);
+    EXPECT_EQ(r.shifts.size(), 3u);  // il resto del file e' preservato
+    const auto machines = r.simulatedMachines();
+    ASSERT_EQ(machines.size(), 14u);
+    EXPECT_EQ(machines[13].code, "M14");
+}
+
+TEST(Time, ParseAndFormat) {
+    const auto t = timeutil::parse("22/12/2026 05:40");
+    ASSERT_TRUE(t);
+    EXPECT_EQ(timeutil::format(*t, "%d/%m/%Y %H:%M"), "22/12/2026 05:40");
+    EXPECT_TRUE(timeutil::parse("01/02/2026"));
+    for (const char* bad : {"", "31/02/2026", "2026-12-22", "10/13/2026", "10/10/2026 25:00"}) EXPECT_FALSE(timeutil::parse(bad)) << bad;
+    EXPECT_EQ(timeutil::formatDuration(3725), "1h 02m");
+    EXPECT_EQ(timeutil::formatDuration(65), "1m 05s");
+}
+
+TEST(Csv, QuotingDecimalsAndFormulaInjection) {
+    CsvWriter w;
+    w.row({"a;b", "dice \"ciao\"", "=SOMMA(A1)", w.number(12.345, 2)});
+    EXPECT_EQ(w.text(), "\"a;b\";\"dice \"\"ciao\"\"\";'=SOMMA(A1);12,35\r\n");
+    EXPECT_EQ(CsvWriter({',', false, false}).number(1.5, 1), "1.5");
+}
+
+TEST(Queue, CloseDrainsRemainingItems) {
+    ThreadSafeQueue<int> q;
+    q.push(1);
+    q.close();
+    EXPECT_FALSE(q.push(2));
+    EXPECT_EQ(q.pop(), 1);
+    EXPECT_FALSE(q.pop());
+}
+
+TEST(Queue, BoundedQueueDropsOldest) {
+    ThreadSafeQueue<int> q(2);
+    q.push(1); q.push(2);
+    EXPECT_FALSE(q.push(3));
+    EXPECT_EQ(q.pop(), 2);
+}
+
+TEST(TaskWorker, KeyedTasksAreCoalesced) {
+    TaskWorker w("test");
+    std::atomic<bool> release{false};
+    std::atomic<int> last{0}, runs{0};
+    w.submit([&] { while (!release) std::this_thread::yield(); });
+    for (int i = 1; i <= 100; ++i) w.submit([&, i] { last = i; ++runs; }, "k");
+    release = true;
+    w.stop(true);
+    EXPECT_EQ(last, 100);
+    EXPECT_EQ(runs, 1);
+}
+
+TEST(TaskWorker, SurvivesExceptions) {
+    TaskWorker w("test");
+    bool ran = false;
+    w.submit([] { throw std::runtime_error("x"); });
+    w.submit([&] { ran = true; });
+    w.stop(true);
+    EXPECT_TRUE(ran);
+}
+
+TEST(Analytics, BucketsLimitPointCount) {
+    using namespace timeutil;
+    for (TimeMs range : {kHour, 8 * kHour, kDay, 7 * kDay, 30 * kDay, 365 * kDay, 3650 * kDay})
+        EXPECT_LE(range / analytics::chooseBucket(range), 131) << range;
+}

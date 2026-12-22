@@ -1,0 +1,10 @@
+/build/
+/out/
+/.vs/
+CMakeUserPresets.json
+*.db
+*.db-wal
+*.db-shm
+/data/
+/logs/
+/exports/

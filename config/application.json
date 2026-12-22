@@ -1,0 +1,38 @@
+{
+  "plant": { "name": "Stabilimento Nord", "code": "PLANT-01", "company": "Industrial Monitor" },
+  "mode": "SIMULATION",
+  "paths": { "data": "data", "logs": "logs", "exports": "exports" },
+  "acquisition": { "pollIntervalMs": 1000, "maxSampleGapSec": 15, "reconnectMinMs": 1000, "reconnectMaxMs": 30000 },
+  "recording": { "liveIntervalSec": 60, "historyIntervalSec": 300 },
+  "database": { "commitIntervalMs": 500, "retentionDays": 400 },
+  "thresholds": { "good": 0.85, "warning": 0.65 },
+  "ui": { "theme": "dark", "defaultRange": "last8h", "refreshSec": 5 },
+  "export": { "csvSeparator": ";", "decimalComma": true },
+  "logging": { "level": "info", "maxFileSizeMb": 5, "maxFiles": 5 },
+  "shifts": [
+    { "id": 1, "name": "Mattina",    "start": "06:00", "end": "14:00", "days": [1,2,3,4,5,6,7], "breaks": [ { "start": "10:00", "minutes": 15 } ] },
+    { "id": 2, "name": "Pomeriggio", "start": "14:00", "end": "22:00", "days": [1,2,3,4,5,6,7], "breaks": [ { "start": "18:00", "minutes": 15 } ] },
+    { "id": 3, "name": "Notte",      "start": "22:00", "end": "06:00", "days": [1,2,3,4,5,6,7], "breaks": [ { "start": "02:00", "minutes": 15 } ] }
+  ],
+  "operators": [
+    { "id": 1, "name": "Operatore 01", "badge": "OP-001" },
+    { "id": 2, "name": "Operatore 02", "badge": "OP-002" },
+    { "id": 3, "name": "Operatore 03", "badge": "OP-003" },
+    { "id": 4, "name": "Operatore 04", "badge": "OP-004" },
+    { "id": 5, "name": "Operatore 05", "badge": "OP-005" },
+    { "id": 6, "name": "Operatore 06", "badge": "OP-006" }
+  ],
+  "simulation": {
+    "seed": 20260101,
+    "scenario": "normal",
+    "updateIntervalMs": 1000,
+    "historyDays": 30,
+    "machineCount": 10,
+    "speedMultiplier": 1.0,
+    "cycleTimeMultiplier": 1.0,
+    "alarmRateMultiplier": 1.0,
+    "stopDurationMultiplier": 1.0,
+    "scrapRateMultiplier": 1.0
+  },
+  "live": { "protocol": "modbus_tcp", "timeoutMs": 1500 }
+}
