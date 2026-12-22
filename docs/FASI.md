@@ -20,8 +20,9 @@ Ordine seguito: prima il nucleo senza interfaccia (fasi 1, 3, 4, 6, 7 e i motori
 | 14. Mappatura ed EtherNet/IP | pagina "Variabili PLC", client libplctag per i tag Logix, Micro800 e Omron | 12 test contro un PLC Logix simulato: strutture, vettori, bit, programmi, slot errato, elenco malformato, riconnessione, mappatura in locale e attraverso il server; prova reale del programma in LIVE con il PLC simulato |
 | 15. Stabilimento | pagina dell'amministratore per macchine, linee, allarmi, turni, operatori e dati generali | 6 test: salvataggio, id mai riusati, dati errati e scrittura interrotta senza file modificati, uso immediato, ruoli attraverso il server, numeri scritti a mano; prova reale del programma |
 | 16. Schneider e Siemens | indirizzi %MW e %M via Modbus TCP, blocchi dati S7 con snap7 | 9 test contro PLC simulati: indirizzi, tipi, richieste raggruppate, indirizzi inesistenti, elenco, riconnessione, LIVE con le due marche insieme; prova reale del programma con i server di pymodbus e python-snap7 |
+| 17. Installatore | setup NSIS per programma e server, server come servizio di Windows, dati in ProgramData | 1 test sulla cartella dei dati; installazione, aggiornamento, rifiuto con programma aperto o cartella occupata e rimozione provati con una variante senza privilegi |
 
-Totale: 159 test automatici, superati in Debug e Release.
+Totale: 160 test automatici, superati in Debug e Release.
 
 ## Misure
 
@@ -37,6 +38,7 @@ PC di sviluppo, Release, 10 macchine, 30 giorni di storico:
 
 ## Non verificato
 
+- Installatore con privilegi di amministratore: servizio, permessi delle cartelle e regola del firewall non ancora provati.
 - Funzionamento continuo per giorni: provate solo sessioni brevi.
 - PLC fisici: Modbus, OPC UA, EtherNet/IP, Schneider e Siemens provati contro server locali nei test. Il server OPC UA di prova usa la stessa libreria del client, quindi la compatibilità con altri produttori resta da verificare.
 - Server e client su PC diversi: provati solo sullo stesso PC, attraverso la rete locale interna.

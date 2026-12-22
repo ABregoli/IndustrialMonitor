@@ -1,3 +1,5 @@
+#include <windows.h>
+
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -8,6 +10,7 @@
 #include "../TestSupport.h"
 #include "analytics/Analytics.h"
 #include "core/Csv.h"
+#include "core/DataDirectory.h"
 #include "core/TaskWorker.h"
 #include "core/ThreadSafeQueue.h"
 
@@ -303,4 +306,14 @@ TEST(Setup, RefusedChangesLeaveTheFilesAlone) {
     EXPECT_NE(setupError(c, [](auto& s) { s.plantName = "Altro"; s.machines[0].config.name = "Altra"; s.alarms[0].description = "Altro"; }), "");
     std::filesystem::permissions(pathFromUtf8(d.file("alarms.json")), std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
     for (std::size_t i = 0; i < names.size(); ++i) EXPECT_EQ(fileText(d.file(names[i])), before[i]) << names[i];
+}
+
+TEST(DataDirectory, InstalledCopySharesProgramData) {
+    test::TempDir dir;
+    const auto exe = pathFromUtf8(dir.str());
+    EXPECT_EQ(defaultDataDirectory(exe, "IndustrialMonitor"), exe);  // copia portatile
+    std::ofstream(exe / kInstalledMarker) << "x";
+    wchar_t shared[MAX_PATH];
+    ASSERT_GT(GetEnvironmentVariableW(L"PROGRAMDATA", shared, MAX_PATH), 0u);
+    EXPECT_EQ(defaultDataDirectory(exe, "IndustrialMonitorServer"), std::filesystem::path(shared) / "IndustrialMonitorServer");
 }

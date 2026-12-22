@@ -16,6 +16,8 @@
 namespace {
 using namespace im;
 
+constexpr wchar_t kServiceName[] = L"IndustrialMonitorServer";
+SERVICE_STATUS_HANDLE service = nullptr;  // nullo quando il server gira in una console
 HANDLE stopEvent = nullptr;
 std::atomic<bool> finished{false};
 
@@ -25,6 +27,27 @@ BOOL WINAPI onConsole(DWORD event) {
     if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT)
         while (!finished) Sleep(50);
     return TRUE;
+}
+
+void reportService(DWORD state, DWORD error = 0) {
+    if (!service) return;
+    SERVICE_STATUS s{};
+    s.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
+    s.dwCurrentState = state;
+    s.dwControlsAccepted = state == SERVICE_RUNNING ? SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN : 0;
+    s.dwWin32ExitCode = error;
+    s.dwServiceSpecificExitCode = error ? 1 : 0;
+    s.dwWaitHint = state == SERVICE_RUNNING || state == SERVICE_STOPPED ? 0 : 30000;
+    SetServiceStatus(service, &s);
+}
+
+DWORD WINAPI onServiceControl(DWORD control, DWORD, void*, void*) {
+    if (control == SERVICE_CONTROL_STOP || control == SERVICE_CONTROL_SHUTDOWN) {
+        reportService(SERVICE_STOP_PENDING);
+        SetEvent(stopEvent);
+        return NO_ERROR;
+    }
+    return control == SERVICE_CONTROL_INTERROGATE ? NO_ERROR : ERROR_CALL_NOT_IMPLEMENTED;
 }
 
 std::string toUtf8(const std::wstring& w) {
@@ -81,14 +104,16 @@ int run(int argc, char** argv) {
         else if (a == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (a == "--admin") admin = true;
         else if (a == "--fingerprint") fingerprint = true;
+        else if (a == "--service") continue;
         else {
             std::cout << "Uso: IndustrialMonitorServer [--data CARTELLA] [--port PORTA] [--admin] [--fingerprint]\n"
                          "  --admin        crea un amministratore o ne reimposta la password, poi termina\n"
-                         "  --fingerprint  mostra l'impronta del certificato, poi termina\n";
+                         "  --fingerprint  mostra l'impronta del certificato, poi termina\n"
+                         "  --service      usato da Windows quando il server e' installato come servizio\n";
             return a == "--help" ? 0 : 2;
         }
     }
-    const auto base = prepareDataDirectory(data);
+    const auto base = prepareDataDirectory(data, "IndustrialMonitorServer");
     AppConfig config = loadConfig(pathToUtf8(base / "config"));
     const auto dataDir = base / pathFromUtf8(config.dataPath);
     std::filesystem::create_directories(dataDir);
@@ -97,11 +122,11 @@ int run(int argc, char** argv) {
     const auto identity = ServerIdentity::loadOrCreate(pathToUtf8(dataDir / "server.pem"));
     if (fingerprint) { std::cout << identity.fingerprint << '\n'; return 0; }
     UserStore users(pathToUtf8(dataDir / SignIn::storeName(false)));
+    if (service && users.empty()) throw std::runtime_error("nessun utente: creare l'amministratore con --admin");
     if (admin || users.empty()) setAdministrator(users);
     if (admin) return 0;
 
-    stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    SetConsoleCtrlHandler(onConsole, TRUE);
+    if (!service) SetConsoleCtrlHandler(onConsole, TRUE);
     PlantServer::Options options{config.network.bindAddress, port ? port : config.network.port, config.network.maxClients};
     InlineDispatcher dispatcher;
     Application app(std::move(config), pathToUtf8(base), dispatcher);
@@ -109,16 +134,14 @@ int run(int argc, char** argv) {
     app.start();
     std::cout << "Industrial Monitor Server in ascolto sulla porta " << server.port() << "\nImpronta da confrontare al primo accesso dei client:\n" << server.fingerprint()
               << "\nCtrl+C per terminare.\n" << std::flush;
+    reportService(SERVICE_RUNNING);
     WaitForSingleObject(stopEvent, INFINITE);
     std::cout << "Arresto in corso...\n" << std::flush;
     server.stop();
     app.stop();
     return 0;
 }
-}  // namespace
-
-int main(int argc, char** argv) {
-    SetConsoleOutputCP(CP_UTF8);
+int guardedRun(int argc, char** argv) {
     int result = 1;
     try {
         result = run(argc, argv);
@@ -129,4 +152,26 @@ int main(int argc, char** argv) {
     log::shutdown();
     finished = true;
     return result;
+}
+
+void WINAPI serviceMain(DWORD, wchar_t**) {
+    service = RegisterServiceCtrlHandlerExW(kServiceName, onServiceControl, nullptr);
+    if (!service) return;
+    reportService(SERVICE_START_PENDING);
+    const int result = guardedRun(__argc, __argv);
+    reportService(SERVICE_STOPPED, result == 0 ? NO_ERROR : ERROR_SERVICE_SPECIFIC_ERROR);
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (std::any_of(argv + 1, argv + argc, [](const std::string& a) { return a == "--service"; })) {
+        wchar_t name[] = L"IndustrialMonitorServer";
+        const SERVICE_TABLE_ENTRYW table[] = {{name, serviceMain}, {nullptr, nullptr}};
+        if (StartServiceCtrlDispatcherW(table)) return 0;
+        std::cerr << "--service si usa solo dai Servizi di Windows.\n";
+        return 2;
+    }
+    SetConsoleOutputCP(CP_UTF8);
+    return guardedRun(argc, argv);
 }

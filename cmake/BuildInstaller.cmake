@@ -1,0 +1,18 @@
+# Prepara i file e compila l'installatore con NSIS (licenza zlib), scaricato la prima volta.
+set(nsis "${BINARY}/nsis-3.13")
+if(NOT EXISTS "${nsis}/makensis.exe")
+  file(DOWNLOAD "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip" "${BINARY}/nsis.zip"
+    EXPECTED_HASH SHA256=ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8 TLS_VERIFY ON)
+  file(ARCHIVE_EXTRACT INPUT "${BINARY}/nsis.zip" DESTINATION "${BINARY}")
+endif()
+set(stage "${BINARY}/installer")
+file(REMOVE_RECURSE "${stage}")
+execute_process(COMMAND "${CMAKE_COMMAND}" --install "${BINARY}" --config Release --component app --prefix "${stage}" OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+file(MAKE_DIRECTORY "${SOURCE}/dist")
+set(output "${SOURCE}/dist/IndustrialMonitor-${VERSION}-setup.exe")
+foreach(define IN ITEMS "VERSIONE=${VERSION}" "FILE=${stage}" "USCITA=${output}" "SORGENTE=${SOURCE}/installer")
+  string(REPLACE "/" "\\" define "${define}")
+  list(APPEND defines "/D${define}")
+endforeach()
+execute_process(COMMAND "${nsis}/makensis.exe" /V2 /WX /INPUTCHARSET UTF8 ${defines} "${SOURCE}/installer/IndustrialMonitor.nsi" COMMAND_ERROR_IS_FATAL ANY)
+message(STATUS "Installatore: ${output}")

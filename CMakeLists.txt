@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(IndustrialMonitor VERSION 1.0.0 DESCRIPTION "Industrial Production Monitoring System" LANGUAGES C CXX)
+project(IndustrialMonitor VERSION 1.1.0 DESCRIPTION "Industrial Production Monitoring System" LANGUAGES C CXX)
 
 option(IM_BUILD_TESTS "Compila i test GoogleTest" ON)
 
@@ -47,6 +47,11 @@ set(CPACK_PACKAGE_NAME IndustrialMonitor)
 set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_BINARY_DIR};IndustrialMonitor;app;/")
 set(CPACK_ARCHIVE_COMPONENT_INSTALL OFF)
 include(CPack)
+
+add_custom_target(installer
+  COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_SOURCE_DIR} -DBINARY=${CMAKE_BINARY_DIR} -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/BuildInstaller.cmake
+  VERBATIM)
+add_dependencies(installer IndustrialMonitor IndustrialMonitorServer)
 
 if(IM_BUILD_TESTS)
   enable_testing()

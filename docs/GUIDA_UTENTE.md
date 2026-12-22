@@ -72,9 +72,24 @@ crea tutti i report delle ultime 24 ore e termina. Su una postazione autonoma no
 | `--forget-server` | dimentica l'impronta del server ed esce |
 | `--size LxA` | dimensione della finestra o delle immagini |
 
+## Installazione
+
+`IndustrialMonitor-VERSIONE-setup.exe` funziona su Windows 10 e 11 a 64 bit e chiede i privilegi di amministratore. Il file non è firmato: se Windows mostra "PC protetto da Windows", scegliere "Ulteriori informazioni" e "Esegui comunque".
+
+| Componente | Quando serve |
+|---|---|
+| Programma | su ogni PC, da solo o collegato a un server |
+| Server | solo sul PC che raccoglie i dati per gli altri, vedere [Server e client](SERVER_CLIENT.md#installare-il-server) |
+| Consenti i client nel firewall | insieme al server, se i client sono nella stessa rete |
+
+- **Aggiornare**: chiudere il programma ed eseguire il nuovo installatore. Configurazione, database e utenti restano com'erano.
+- **Rimuovere**: da Impostazioni di Windows, App. I dati restano in `C:\ProgramData\IndustrialMonitor` e si eliminano a mano se non servono più.
+- **Passare da una copia portatile**: installare, poi, prima del primo avvio, copiare `config` e `data` dalla vecchia cartella a `C:\ProgramData\IndustrialMonitor`.
+- Il programma installato usa gli stessi dati per tutti gli utenti Windows del PC, che possono quindi leggere e modificare quei file.
+
 ## File
 
-Accanto all'eseguibile, o in `%LOCALAPPDATA%\IndustrialMonitor` se la cartella non è scrivibile:
+Con il programma installato, in `C:\ProgramData\IndustrialMonitor`. Con una copia portatile, accanto all'eseguibile, o in `%LOCALAPPDATA%\IndustrialMonitor` se la cartella non è scrivibile:
 
 - `config`: `application.json`, `machines.json`, `production_lines.json`, `alarms.json`, `scenarios.json`
 - `data`: database dei dati (`live.db`, `simulation.db`) e degli utenti (`users.db`, `client.db`)

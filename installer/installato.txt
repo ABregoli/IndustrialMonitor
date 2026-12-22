@@ -1,0 +1,2 @@
+File creato dal programma di installazione: non eliminarlo.
+Indica a Industrial Monitor di conservare configurazione, database e log in ProgramData.
