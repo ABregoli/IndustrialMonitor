@@ -189,8 +189,8 @@ void append(const UA_Variant& v, std::vector<double>& out) {
     for (std::size_t i = 0; i < n; ++i) out.push_back(static_cast<double>(data[i]));
 }
 
-OpcUaClient::Value convert(const UA_DataValue& d) {
-    OpcUaClient::Value out;
+PlcClient::Value convert(const UA_DataValue& d) {
+    PlcClient::Value out;
     // Anche la qualita' "Uncertain" e' scartata: di norma indica un valore vecchio.
     if (d.hasStatus && !UA_StatusCode_isGood(d.status)) { out.error = UA_StatusCode_name(d.status); return out; }
     if (!d.hasValue || !d.value.type) { out.error = "valore assente"; return out; }
@@ -207,7 +207,7 @@ OpcUaClient::Value convert(const UA_DataValue& d) {
         case UA_DATATYPEKIND_UINT64: append<UA_UInt64>(d.value, out.numbers); break;
         case UA_DATATYPEKIND_FLOAT: append<UA_Float>(d.value, out.numbers); break;
         case UA_DATATYPEKIND_DOUBLE: append<UA_Double>(d.value, out.numbers); break;
-        default: out.error = OpcUaClient::kNotNumeric; return out;
+        default: out.error = PlcClient::kNotNumeric; return out;
     }
     if (std::any_of(out.numbers.begin(), out.numbers.end(), [](double v) { return !std::isfinite(v); })) out = {{}, "valore non finito"};
     return out;
@@ -371,7 +371,7 @@ void OpcUaClient::connect(const std::vector<std::string>& nodes) {
     }
 }
 
-std::vector<OpcUaClient::Value> OpcUaClient::read() {
+std::vector<PlcClient::Value> OpcUaClient::read() {
     auto& i = *impl_;
     if (!i.client) throw std::runtime_error("OPC UA: non connesso");
     std::vector<Value> out(i.resultSize, Value{{}, "nodo non configurato"});
@@ -380,7 +380,7 @@ std::vector<OpcUaClient::Value> OpcUaClient::read() {
     return out;
 }
 
-std::vector<OpcUaClient::Value> OpcUaClient::read(const std::vector<std::string>& nodes) {
+std::vector<PlcClient::Value> OpcUaClient::read(const std::vector<std::string>& nodes) {
     auto& i = *impl_;
     if (!i.client) throw std::runtime_error("OPC UA: non connesso");
     std::vector<Value> out(nodes.size(), Value{{}, "nodo non configurato"});
@@ -401,7 +401,7 @@ std::vector<OpcUaClient::Value> OpcUaClient::read(const std::vector<std::string>
     return out;
 }
 
-std::vector<OpcUaClient::Node> OpcUaClient::browse(const std::string& parent) {
+std::vector<PlcClient::Node> OpcUaClient::browse(const std::string& parent) {
     auto& i = *impl_;
     if (!i.client) throw std::runtime_error("OPC UA: non connesso");
     if (!parent.empty() && !validNode(parent)) throw std::runtime_error("OPC UA: nodo '" + parent + "' non valido");

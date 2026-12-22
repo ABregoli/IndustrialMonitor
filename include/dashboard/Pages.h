@@ -2,6 +2,7 @@
 #include <array>
 #include <map>
 
+#include "communication/PlcDataProvider.h"
 #include "dashboard/Page.h"
 #include "dashboard/Presenter.h"
 
@@ -222,8 +223,11 @@ protected:
 private:
     struct Draft {
         MachineMapping saved;  // con le modifiche in corso
-        std::array<std::string, kStatusCount> codes;
+        std::array<PlcDataProvider::StatusCodes, 2> allCodes;  // un protocollo per posto, come le mappature
+        bool etherNetIp = false;                               // protocollo mostrato
         bool dirty = false;
+        PlcMapping& map() { return etherNetIp ? saved.ethernetIp : saved.opcua; }
+        PlcDataProvider::StatusCodes& codes() { return allCodes[etherNetIp ? 1 : 0]; }
     };
     static void onTimer(void* data);
     Draft* draft();
@@ -232,6 +236,9 @@ private:
     std::string fieldLabel(int index);
     void load();
     void selectMachine(int id);
+    void selectProtocol(bool etherNetIp);
+    void forgetPlc();
+    std::string address();  // completo di protocollo
     void selectField(int index);
     void clearField();
     void connectPlc();
@@ -246,7 +253,7 @@ private:
     void save();
 
     ui::CustomCard *plcCard_, *nodesCard_, *fieldsCard_, *codesCard_;
-    ui::CustomChoice *machine_, *alarm_;
+    ui::CustomChoice *machine_, *protocol_, *alarm_;
     ui::CustomInput *endpoint_, *search_, *node_;
     ui::CustomButton *connect_, *save_, *back_, *clear_, *addAlarm_;
     ui::Label *status_, *path_, *hint_, *codesHint_;
@@ -258,8 +265,8 @@ private:
     int machineId_ = 0, field_ = 0;
     std::string connected_;  // vuoto = non collegato
     std::vector<std::pair<std::string, std::string>> stack_{{"", "PLC"}};  // nodo e nome delle cartelle aperte
-    std::vector<OpcUaClient::Node> list_;
-    std::map<std::string, OpcUaClient::Value> fieldValues_;
+    std::vector<PlcClient::Node> list_;
+    std::map<std::string, PlcClient::Value> fieldValues_;
     int generation_ = 0;  // scarta le risposte superate
     bool reading_ = false;
 };

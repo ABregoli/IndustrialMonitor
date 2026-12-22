@@ -17,7 +17,7 @@
 
 namespace im::wire {
 
-inline constexpr int kProtocolVersion = 2;
+inline constexpr int kProtocolVersion = 3;
 
 enum class Message : std::uint8_t {
     Login, Resume,  // gli unici ammessi prima dell'accesso
@@ -137,10 +137,10 @@ template <typename A> void fields(A& a, AnalyticsResult& v) {
 }
 template <typename A> void fields(A& a, AlarmQuery& v) { a(v.from, v.to, v.machineIds, v.shiftId, v.severity, v.state, v.text, v.sort, v.descending, v.limit, v.offset); }
 template <typename A> void fields(A& a, AlarmPage& v) { a(v.events, v.totalCount); }
-template <typename A> void fields(A& a, OpcUaAlarmNode& v) { a(v.node, v.code); }
-template <typename A> void fields(A& a, OpcUaMapping& v) { a(v.endpointUrl, v.status, v.reason, v.total, v.good, v.scrap, v.speed, v.cycle, v.alarms, v.statusMap); }
-template <typename A> void fields(A& a, MachineMapping& v) { a(v.machineId, v.label, v.active, v.opcua); }
-template <typename A> void fields(A& a, OpcUaClient::Value& v) { a(v.numbers, v.error); }
-template <typename A> void fields(A& a, OpcUaClient::Node& v) { a(v.id, v.name, v.variable, v.value); }
+template <typename A> void fields(A& a, PlcAlarmNode& v) { a(v.node, v.code); }
+template <typename A> void fields(A& a, PlcMapping& v) { a(v.endpointUrl, v.status, v.reason, v.total, v.good, v.scrap, v.speed, v.cycle, v.alarms, v.statusMap); }
+template <typename A> void fields(A& a, MachineMapping& v) { a(v.machineId, v.label, v.protocol, v.opcua, v.ethernetIp); }
+template <typename A> void fields(A& a, PlcClient::Value& v) { a(v.numbers, v.error); }
+template <typename A> void fields(A& a, PlcClient::Node& v) { a(v.id, v.name, v.variable, v.value); }
 template <typename A> void fields(A& a, User& v) { a(v.id, v.username, v.name, v.role, v.active, v.lastLogin); }
 }  // namespace im

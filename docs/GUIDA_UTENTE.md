@@ -34,7 +34,7 @@ Registro eventi: selezionare una riga "Non riconosciuto", premere Riconosci. L'a
 
 ## Collegare le variabili di un PLC
 
-Pagina "Variabili PLC": [istruzioni](COMUNICAZIONE.md#mappare-le-variabili-opc-ua-dal-programma).
+Pagina "Variabili PLC": [istruzioni](COMUNICAZIONE.md#mappare-le-variabili-dal-programma).
 
 ## Report
 

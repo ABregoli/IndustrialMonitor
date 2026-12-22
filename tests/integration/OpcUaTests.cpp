@@ -80,7 +80,7 @@ testing::AssertionResult mentions(const std::string& text, const std::string& ex
     return text.find(expected) != std::string::npos ? testing::AssertionSuccess() : testing::AssertionFailure() << "'" << text << "' senza " << expected;
 }
 
-using Value = OpcUaClient::Value;
+using Value = PlcClient::Value;
 std::vector<Value> values(double status, double total, double good) {
     const Value none{{}, "nodo non configurato"};
     return {Value{{status}, {}}, none, Value{{total}, {}}, Value{{good}, {}}, none, Value{{10}, {}}, Value{{5}, {}}, Value{{0}, {}}};
@@ -268,18 +268,18 @@ TEST(OpcUaSecurity, PasswordIsNeverSentInClear) {
 
 TEST(OpcUaDecode, StatusMapAndInvalidValues) {
     auto m = opcuaMachine(1, "opc.tcp://plc:4840");
-    EXPECT_EQ(OpcUaDataProvider::decode(m, values(0, 5, 4).data()).status, MachineStatus::Running);
-    EXPECT_THROW(OpcUaDataProvider::decode(m, values(9, 5, 4).data()), std::runtime_error);
-    EXPECT_THROW(OpcUaDataProvider::decode(m, values(0, -5, 4).data()), std::runtime_error);
+    EXPECT_EQ(PlcDataProvider::decode(m.opcua, m.id, values(0, 5, 4).data()).status, MachineStatus::Running);
+    EXPECT_THROW(PlcDataProvider::decode(m.opcua, m.id, values(9, 5, 4).data()), std::runtime_error);
+    EXPECT_THROW(PlcDataProvider::decode(m.opcua, m.id, values(0, -5, 4).data()), std::runtime_error);
     m.opcua.statusMap = {{10, MachineStatus::Running}, {20, MachineStatus::Stopped}};
-    EXPECT_EQ(OpcUaDataProvider::decode(m, values(20, 5, 4).data()).status, MachineStatus::Stopped);
-    EXPECT_THROW(OpcUaDataProvider::decode(m, values(0, 5, 4).data()), std::runtime_error);
+    EXPECT_EQ(PlcDataProvider::decode(m.opcua, m.id, values(20, 5, 4).data()).status, MachineStatus::Stopped);
+    EXPECT_THROW(PlcDataProvider::decode(m.opcua, m.id, values(0, 5, 4).data()), std::runtime_error);
     auto unreadableAlarm = values(10, 5, 4);
     unreadableAlarm[7] = {{}, "BadNodeIdUnknown"};
-    EXPECT_THROW(OpcUaDataProvider::decode(m, unreadableAlarm.data()), std::runtime_error);
+    EXPECT_THROW(PlcDataProvider::decode(m.opcua, m.id, unreadableAlarm.data()), std::runtime_error);
     auto unreadableSpeed = values(10, 5, 4);
     unreadableSpeed[5] = {{}, "BadNodeIdUnknown"};
-    EXPECT_TRUE(OpcUaDataProvider::decode(m, unreadableSpeed.data()).online);
+    EXPECT_TRUE(PlcDataProvider::decode(m.opcua, m.id, unreadableSpeed.data()).online);
 }
 
 TEST(OpcUaDecode, IncompleteConfigurationNamesTheMachine) {
@@ -293,11 +293,11 @@ TEST(OpcUaDecode, IncompleteConfigurationNamesTheMachine) {
             return std::string(e.what()).find("M01") != std::string::npos;
         }
     };
-    EXPECT_FALSE(rejected([](OpcUaMapping&) {}));
-    EXPECT_TRUE(rejected([](OpcUaMapping& o) { o.endpointUrl = "plc:4840"; }));
-    EXPECT_TRUE(rejected([](OpcUaMapping& o) { o.status.clear(); }));
-    EXPECT_TRUE(rejected([](OpcUaMapping& o) { o.good.clear(); }));
-    EXPECT_TRUE(rejected([](OpcUaMapping& o) { o.speed = "velocita"; }));
+    EXPECT_FALSE(rejected([](PlcMapping&) {}));
+    EXPECT_TRUE(rejected([](PlcMapping& o) { o.endpointUrl = "plc:4840"; }));
+    EXPECT_TRUE(rejected([](PlcMapping& o) { o.status.clear(); }));
+    EXPECT_TRUE(rejected([](PlcMapping& o) { o.good.clear(); }));
+    EXPECT_TRUE(rejected([](PlcMapping& o) { o.speed = "velocita"; }));
 }
 
 TEST(CompositeProvider, OneSourceCanFailAndRecover) {
@@ -383,15 +383,15 @@ TEST(OpcUaBrowse, LargeFoldersArePagedAndLimited) {
     ASSERT_EQ(medium.size(), 1200u);
     EXPECT_EQ(medium.back().name, "V11199");
     EXPECT_TRUE(medium.back().value.error.empty());
-    EXPECT_EQ(c.browse(node("Grande")).size(), OpcUaClient::kMaxChildren);
+    EXPECT_EQ(c.browse(node("Grande")).size(), PlcClient::kMaxChildren);
     EXPECT_EQ(c.browse("").size(), 8u);  // il collegamento resta utilizzabile
 }
 
 TEST(OpcUaBrowse, ExplorerReportsErrorsAndReconnects) {
-    PlcExplorer explorer([] { return options(1000); }, 100);
+    PlcExplorer explorer([](const std::string& url) { return createPlcClient(url, [] { return options(1000); }, 1000); }, 100);
     const auto browse = [&](const std::string& url) {
         std::promise<std::pair<std::size_t, std::string>> p;
-        explorer.browse(url, "", [&](std::vector<OpcUaClient::Node> n, const std::string& e) { p.set_value({n.size(), e}); });
+        explorer.browse(url, "", [&](std::vector<PlcClient::Node> n, const std::string& e) { p.set_value({n.size(), e}); });
         return p.get_future().get();
     };
     EXPECT_FALSE(browse("http://plc").second.empty());
@@ -406,18 +406,18 @@ TEST(OpcUaBrowse, ExplorerReportsErrorsAndReconnects) {
     }
 }
 
-TEST(OpcUaMappingTest, StatusCodes) {
+TEST(PlcMappingTest, StatusCodes) {
     std::string error;
-    const auto defaults = OpcUaDataProvider::statusCodes({});
-    EXPECT_EQ(OpcUaDataProvider::parseStatusCodes(defaults, error).at(0), MachineStatus::Running);
+    const auto defaults = PlcDataProvider::statusCodes({});
+    EXPECT_EQ(PlcDataProvider::parseStatusCodes(defaults, error).at(0), MachineStatus::Running);
     const std::map<int, MachineStatus> map{{1, MachineStatus::Running}, {5, MachineStatus::Running}, {-2, MachineStatus::Alarm}};
-    const auto codes = OpcUaDataProvider::statusCodes(map);
+    const auto codes = PlcDataProvider::statusCodes(map);
     EXPECT_EQ(codes[0], "1, 5");
-    EXPECT_EQ(OpcUaDataProvider::parseStatusCodes(codes, error), map);
+    EXPECT_EQ(PlcDataProvider::parseStatusCodes(codes, error), map);
     EXPECT_TRUE(error.empty());
-    EXPECT_EQ(OpcUaDataProvider::parseStatusCodes({}, error).size(), static_cast<std::size_t>(kStatusCount));
-    for (const OpcUaDataProvider::StatusCodes& bad : {OpcUaDataProvider::StatusCodes{"1", "1"}, {"uno"}, {"1.5"}, {"99999999999"}}) {
-        EXPECT_TRUE(OpcUaDataProvider::parseStatusCodes(bad, error).empty());
+    EXPECT_EQ(PlcDataProvider::parseStatusCodes({}, error).size(), static_cast<std::size_t>(kStatusCount));
+    for (const PlcDataProvider::StatusCodes& bad : {PlcDataProvider::StatusCodes{"1", "1"}, {"uno"}, {"1.5"}, {"99999999999"}}) {
+        EXPECT_TRUE(PlcDataProvider::parseStatusCodes(bad, error).empty());
         EXPECT_FALSE(error.empty());
     }
 }
@@ -438,7 +438,7 @@ struct MappingTest : ::testing::Test {
         plc.set<UA_UInt32>("M01.Total", 40, UA_TYPES_UINT32);
         plc.set<UA_UInt32>("M01.Good", 38, UA_TYPES_UINT32);
     }
-    std::string save(PlantService& s, int id, const OpcUaMapping& m) {
+    std::string save(PlantService& s, int id, const PlcMapping& m) {
         std::optional<std::string> result;
         s.saveMapping(id, m, [&](const std::string& e) { result = e; });
         EXPECT_TRUE(ui.waitUntil([&] { return result.has_value(); }));
@@ -473,7 +473,7 @@ TEST_F(MappingTest, SavedMappingIsUsedAtOnceAndPreservesTheFile) {
     const auto& a = stored.machines[0];
     EXPECT_EQ(a.name, config.machines[0].name);
     EXPECT_EQ(a.protocol, "opc_ua");
-    EXPECT_EQ(OpcUaDataProvider::nodes(a.opcua), OpcUaDataProvider::nodes(m));
+    EXPECT_EQ(PlcDataProvider::nodes(a.opcua), PlcDataProvider::nodes(m));
     EXPECT_EQ(a.opcua.statusMap, m.statusMap);
     EXPECT_EQ(a.opcua.alarms.at(0).code, 105);
     EXPECT_NE(stored.machines[1].protocol, "opc_ua");
@@ -498,12 +498,12 @@ TEST_F(MappingTest, WorksThroughTheServerForMaintainersOnly) {
     const auto m = opcuaMachine(1, plc.url()).opcua;
     {
         auto p = client("manut");
-        std::vector<OpcUaClient::Node> nodes;
+        std::vector<PlcClient::Node> nodes;
         std::string error = "nessuna risposta";
         p->browsePlc(plc.url(), "", [&](auto n, const std::string& e) { nodes = std::move(n); error = e; });
         EXPECT_TRUE(ui.waitUntil([&] { return error.empty(); })) << error;
         EXPECT_EQ(nodes.size(), 6u);
-        std::vector<OpcUaClient::Value> values;
+        std::vector<PlcClient::Value> values;
         p->readPlc(plc.url(), {node("M01.Total"), "x"}, [&](auto v, const std::string&) { values = std::move(v); });
         ASSERT_TRUE(ui.waitUntil([&] { return values.size() == 2; }));
         EXPECT_EQ(values[0].numbers, std::vector<double>{40});
@@ -512,8 +512,8 @@ TEST_F(MappingTest, WorksThroughTheServerForMaintainersOnly) {
         std::vector<MachineMapping> mappings;
         p->requestMappings([&](auto v, const std::string&) { mappings = std::move(v); });
         ASSERT_TRUE(ui.waitUntil([&] { return !mappings.empty(); }));
-        EXPECT_TRUE(mappings[0].active);
-        EXPECT_EQ(OpcUaDataProvider::nodes(mappings[0].opcua), OpcUaDataProvider::nodes(m));
+        EXPECT_EQ(mappings[0].protocol, "opc_ua");
+        EXPECT_EQ(PlcDataProvider::nodes(mappings[0].opcua), PlcDataProvider::nodes(m));
         p->stop();
     }
     {

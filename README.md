@@ -38,7 +38,7 @@ cpack --config build\vs2022\CPackConfig.cmake -C Release -B dist
 | Allarmi | MTTR, MTBF, top 10, gravità, categorie, heatmap, timeline, allarmi ricorrenti |
 | Registro eventi | Ricerca, filtri, ordinamento, pagine, riconoscimento a nome dell'utente |
 | Report | OEE per turno e giornaliero, allarmi, fermi, comparativo, in PDF e CSV |
-| Variabili PLC | Collegamento delle variabili OPC UA ai dati di ogni macchina, con i valori in diretta |
+| Variabili PLC | Collegamento delle variabili OPC UA ed EtherNet/IP ai dati di ogni macchina, con i valori in diretta |
 | Impostazioni | Modalità SIMULATION o LIVE, parametri del simulatore, soglie, backup, collegamento al server |
 | Utenti | Amministratori, manutentori e operatori macchina; cambio della propria password |
 
@@ -50,7 +50,7 @@ Tutti i grafici hanno zoom con rotella o rettangolo, scorrimento, tooltip, legen
 
 ## Dati reali
 
-La modalità LIVE legge i PLC via **Modbus TCP** e **OPC UA**, anche insieme nello stesso stabilimento. Le variabili OPC UA si collegano dalla pagina "Variabili PLC", senza scrivere file. Mappa registri, nodi e certificati sono in [Comunicazione e PLC](docs/COMUNICAZIONE.md). Entrambi i protocolli sono stati provati contro server di test, non ancora contro PLC fisici. Altre sorgenti si aggiungono implementando `IDataProvider`.
+La modalità LIVE legge i PLC via **Modbus TCP**, **OPC UA** ed **EtherNet/IP**, anche insieme nello stesso stabilimento. Le variabili OPC UA ed EtherNet/IP si collegano dalla pagina "Variabili PLC", senza scrivere file. Mappa registri, nodi e certificati sono in [Comunicazione e PLC](docs/COMUNICAZIONE.md). I protocolli sono stati provati contro server di test, non ancora contro PLC fisici. Altre sorgenti si aggiungono implementando `IDataProvider`.
 
 ![Variabili PLC](docs/images/variabili.png)
 

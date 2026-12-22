@@ -68,7 +68,7 @@ public:
     void requestMappings(MappingsCallback done) override;
     void browsePlc(const std::string& endpoint, const std::string& parent, NodesCallback done) override;
     void readPlc(const std::string& endpoint, const std::vector<std::string>& nodes, ValuesCallback done) override;
-    void saveMapping(int machineId, const OpcUaMapping& mapping, std::function<void(const std::string& error)> done) override;
+    void saveMapping(int machineId, const PlcMapping& mapping, std::function<void(const std::string& error)> done) override;
     std::string exportDirectory() const override;
     std::string databasePath(RunMode mode) const override;
 

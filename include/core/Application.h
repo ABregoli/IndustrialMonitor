@@ -8,6 +8,7 @@
 
 #include "analytics/Analytics.h"
 #include "communication/AcquisitionService.h"
+#include "communication/OpcUaDataProvider.h"
 #include "communication/PlcExplorer.h"
 #include "core/Config.h"
 #include "core/DataProcessor.h"
@@ -58,7 +59,7 @@ public:
     void requestMappings(MappingsCallback done) override;
     void browsePlc(const std::string& endpoint, const std::string& parent, NodesCallback done) override;
     void readPlc(const std::string& endpoint, const std::vector<std::string>& nodes, ValuesCallback done) override;
-    void saveMapping(int machineId, const OpcUaMapping& mapping, std::function<void(const std::string& error)> done) override;
+    void saveMapping(int machineId, const PlcMapping& mapping, std::function<void(const std::string& error)> done) override;
 
     std::string exportDirectory() const override;
     std::string databasePath(RunMode mode) const override;
@@ -109,7 +110,10 @@ private:
     std::atomic<bool> abort_{false};
     bool stopped_ = false;
 
-    PlcExplorer explorer_{[this] { return opcUaOptions(*config()); }};
+    PlcExplorer explorer_{[this](const std::string& endpoint) {
+        const auto c = config();
+        return createPlcClient(endpoint, [&] { return opcUaOptions(*c); }, c->liveTimeoutMs);
+    }};
     TaskWorker statistics_{"statistics"};
     TaskWorker lifecycle_{"lifecycle"};
 };

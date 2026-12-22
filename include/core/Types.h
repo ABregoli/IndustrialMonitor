@@ -59,22 +59,24 @@ struct ModbusMapping {
     std::uint16_t baseRegister = 0;
 };
 
-// Nodo booleano o numerico associato a un codice di allarme. Con code = 0 e' il
+// Nodo o tag booleano o numerico associato a un codice di allarme. Con code = 0 e' il
 // nodo stesso a contenere il codice (o un vettore di codici) attivo.
-struct OpcUaAlarmNode {
+struct PlcAlarmNode {
     std::string node;
     int code = 0;
 };
 
-// Identificatori dei nodi nel formato "ns=2;s=Nome" o "nsu=uri;s=Nome";
-// stringa vuota = dato non disponibile sul server.
-struct OpcUaMapping {
-    std::string endpointUrl;
+// Variabili di un PLC che forniscono i dati della macchina: nodi OPC UA
+// ("ns=2;s=Nome", "nsu=uri;s=Nome") o tag EtherNet/IP ("Pressa.Stato"), secondo
+// l'indirizzo. Stringa vuota = dato non disponibile sul PLC.
+struct PlcMapping {
+    std::string endpointUrl;  // opc.tcp://host:porta oppure eip://host[:porta][/percorso]
     std::string status, reason;
     std::string total, good, scrap;
     std::string speed, cycle;
-    std::vector<OpcUaAlarmNode> alarms;
+    std::vector<PlcAlarmNode> alarms;
     std::map<int, MachineStatus> statusMap;  // vuota = codifica di MachineStatus
+    bool etherNetIp() const { return endpointUrl.starts_with("eip://"); }
 };
 
 struct MachineConfig {
@@ -88,7 +90,7 @@ struct MachineConfig {
     SimulationProfile simulation;
     std::string protocol;  // vuoto = protocollo predefinito di application.json
     ModbusMapping modbus;
-    OpcUaMapping opcua;
+    PlcMapping opcua, ethernetIp;
 };
 
 struct LineConfig {

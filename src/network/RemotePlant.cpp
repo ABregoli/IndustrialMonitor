@@ -363,14 +363,14 @@ void RemotePlant::changePassword(const std::string& current, const std::string& 
 void RemotePlant::requestMappings(MappingsCallback done) { query<std::vector<MachineMapping>>(std::move(done), Message::Mappings); }
 
 void RemotePlant::browsePlc(const std::string& endpoint, const std::string& parent, NodesCallback done) {
-    query<std::vector<OpcUaClient::Node>>(std::move(done), Message::BrowsePlc, endpoint, parent);
+    query<std::vector<PlcClient::Node>>(std::move(done), Message::BrowsePlc, endpoint, parent);
 }
 
 void RemotePlant::readPlc(const std::string& endpoint, const std::vector<std::string>& nodes, ValuesCallback done) {
-    query<std::vector<OpcUaClient::Value>>(std::move(done), Message::ReadPlc, endpoint, nodes);
+    query<std::vector<PlcClient::Value>>(std::move(done), Message::ReadPlc, endpoint, nodes);
 }
 
-void RemotePlant::saveMapping(int machineId, const OpcUaMapping& mapping, std::function<void(const std::string&)> done) {
+void RemotePlant::saveMapping(int machineId, const PlcMapping& mapping, std::function<void(const std::string&)> done) {
     net_.submit([this, machineId, mapping, done = std::move(done)] {
         std::string error;
         try {

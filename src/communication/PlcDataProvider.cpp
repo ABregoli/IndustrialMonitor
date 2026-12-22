@@ -1,10 +1,13 @@
-#include "communication/OpcUaDataProvider.h"
+#include "communication/PlcDataProvider.h"
 
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <stdexcept>
 
+#include "communication/EtherNetIpClient.h"
+#include "communication/EtherNetIpDataProvider.h"
+#include "communication/OpcUaDataProvider.h"
 #include "logging/Log.h"
 
 namespace im {
@@ -12,47 +15,68 @@ namespace {
 // Posizioni fisse all'inizio di nodes(); seguono gli allarmi.
 enum Slot : std::size_t { Status, Reason, Total, Good, Scrap, Speed, Cycle, FirstAlarm };
 
-double scalar(const OpcUaClient::Value& v, const char* field) {
+double scalar(const PlcClient::Value& v, const char* field) {
     if (!v.error.empty()) throw std::runtime_error(std::string(field) + ": " + v.error);
     if (v.numbers.size() != 1) throw std::runtime_error(std::string(field) + ": atteso un solo valore");
     return v.numbers[0];
 }
 
-std::uint64_t counter(const OpcUaClient::Value& v, const char* field) {
+std::uint64_t counter(const PlcClient::Value& v, const char* field) {
     const double n = scalar(v, field);
     if (n < 0 || n > 9e15) throw std::runtime_error(std::string(field) + ": contatore fuori intervallo");
     return static_cast<std::uint64_t>(n);
 }
 
 // Dato accessorio: se non e' leggibile la macchina resta comunque in linea.
-double optional(const OpcUaClient::Value& v) { return v.error.empty() && v.numbers.size() == 1 ? std::max(0.0, v.numbers[0]) : 0.0; }
+double optional(const PlcClient::Value& v) { return v.error.empty() && v.numbers.size() == 1 ? std::max(0.0, v.numbers[0]) : 0.0; }
 
 int integer(double v) { return std::abs(v) <= 2147483647.0 ? static_cast<int>(v) : -1; }
+constexpr const char* kBadEtherNetIp = "l'indirizzo EtherNet/IP deve avere la forma eip://host, eip://host:porta oppure eip://host/percorso, es. eip://192.168.1.10/1,0";
 }  // namespace
 
-std::string OpcUaDataProvider::validate(const OpcUaMapping& o) {
-    if (!o.endpointUrl.starts_with("opc.tcp://") || o.endpointUrl.size() == 10) return "endpointUrl deve avere la forma opc.tcp://host:porta";
+std::unique_ptr<PlcClient> createPlcClient(const std::string& url, const std::function<OpcUaClient::Options()>& opcua, int timeoutMs) {
+    if (url.starts_with("eip://")) {
+        if (!EtherNetIpClient::validEndpoint(url)) throw std::runtime_error(kBadEtherNetIp);
+        return std::make_unique<EtherNetIpClient>(url, timeoutMs);
+    }
+    if (!url.starts_with("opc.tcp://") || url.size() == 10) throw std::runtime_error("L'indirizzo deve avere la forma opc.tcp://host:porta");
+    return std::make_unique<OpcUaClient>(url, opcua());
+}
+
+OpcUaDataProvider::OpcUaDataProvider(std::vector<MachineConfig> machines, OpcUaClient::Options options)
+    : PlcDataProvider("OPC UA", "opcua", machines, &MachineConfig::opcua, [&](const std::string& url) { return std::make_unique<OpcUaClient>(url, options); }) {}
+
+EtherNetIpDataProvider::EtherNetIpDataProvider(std::vector<MachineConfig> machines, int timeoutMs)
+    : PlcDataProvider("EtherNet/IP", "ethernetip", machines, &MachineConfig::ethernetIp, [&](const std::string& url) { return std::make_unique<EtherNetIpClient>(url, timeoutMs); }) {}
+
+std::string PlcDataProvider::validate(const PlcMapping& o) {
+    const bool eip = o.etherNetIp();
+    if (eip ? !EtherNetIpClient::validEndpoint(o.endpointUrl) : !o.endpointUrl.starts_with("opc.tcp://") || o.endpointUrl.size() == 10)
+        return eip ? kBadEtherNetIp : "endpointUrl deve avere la forma opc.tcp://host:porta oppure eip://host";
     if (o.status.empty()) return "manca il nodo status";
     if (int(!o.total.empty()) + int(!o.good.empty()) + int(!o.scrap.empty()) < 2) return "servono almeno due nodi fra total, good e scrap";
     for (const auto& a : o.alarms) if (a.node.empty()) return "allarme senza nodo";
-    for (const auto& n : nodes(o)) if (!n.empty() && !OpcUaClient::validNode(n)) return "nodo '" + n + "' non valido";
+    for (const auto& n : nodes(o)) if (!n.empty() && !(eip ? EtherNetIpClient::validNode(n) : OpcUaClient::validNode(n))) return "nodo '" + n + "' non valido";
     return {};
 }
 
-OpcUaDataProvider::OpcUaDataProvider(std::vector<MachineConfig> machines, OpcUaClient::Options options) {
-    for (auto& m : machines) {
-        const auto& o = m.opcua;
-        if (const auto error = validate(o); !error.empty()) throw std::runtime_error("machines.json, " + m.code + ".opcua: " + error);
+PlcDataProvider::PlcDataProvider(std::string name, std::string section, const std::vector<MachineConfig>& machines, PlcMapping MachineConfig::* mapping, const Factory& create)
+    : name_(std::move(name)), section_(std::move(section)) {
+    for (const auto& m : machines) {
+        const PlcMapping& o = m.*mapping;
+        std::string error = validate(o);
+        if (error.empty() && o.etherNetIp() != (mapping == &MachineConfig::ethernetIp)) error = "indirizzo di un altro protocollo";
+        if (!error.empty()) throw std::runtime_error("machines.json, " + m.code + "." + section_ + ": " + error);
         const auto wanted = nodes(o);
         auto& e = endpoints_[o.endpointUrl];
-        if (!e.client) e.client = std::make_unique<OpcUaClient>(o.endpointUrl, options);
+        if (!e.client) e.client = create(o.endpointUrl);
         const std::size_t first = e.nodes.size();
         e.nodes.insert(e.nodes.end(), wanted.begin(), wanted.end());
-        e.machines.push_back({std::move(m), first, {}});
+        e.machines.push_back({m.id, m.code, o, first, {}});
     }
 }
 
-OpcUaDataProvider::StatusCodes OpcUaDataProvider::statusCodes(const std::map<int, MachineStatus>& map) {
+PlcDataProvider::StatusCodes PlcDataProvider::statusCodes(const std::map<int, MachineStatus>& map) {
     StatusCodes out;
     if (map.empty()) for (std::size_t i = 0; i < out.size(); ++i) out[i] = std::to_string(i);
     for (const auto& [value, status] : map) {
@@ -62,7 +86,7 @@ OpcUaDataProvider::StatusCodes OpcUaDataProvider::statusCodes(const std::map<int
     return out;
 }
 
-std::map<int, MachineStatus> OpcUaDataProvider::parseStatusCodes(const StatusCodes& codes, std::string& error) {
+std::map<int, MachineStatus> PlcDataProvider::parseStatusCodes(const StatusCodes& codes, std::string& error) {
     std::map<int, MachineStatus> out;
     error.clear();
     for (std::size_t i = 0; i < codes.size(); ++i) {
@@ -87,13 +111,13 @@ std::map<int, MachineStatus> OpcUaDataProvider::parseStatusCodes(const StatusCod
     return out;
 }
 
-std::vector<std::string> OpcUaDataProvider::nodes(const OpcUaMapping& m) {
+std::vector<std::string> PlcDataProvider::nodes(const PlcMapping& m) {
     std::vector<std::string> out{m.status, m.reason, m.total, m.good, m.scrap, m.speed, m.cycle};
     for (const auto& a : m.alarms) out.push_back(a.node);
     return out;
 }
 
-bool OpcUaDataProvider::ensureConnected(Endpoint& e) {
+bool PlcDataProvider::ensureConnected(Endpoint& e) {
     if (e.client->connected()) return true;
     if (!e.retry.due()) return false;
     try {
@@ -102,65 +126,64 @@ bool OpcUaDataProvider::ensureConnected(Endpoint& e) {
         return true;
     } catch (const std::exception& ex) {
         e.retry.failed();
-        log::warn("opcua", "{}", ex.what());
+        log::warn(section_.c_str(), "{}", ex.what());
         return false;
     }
 }
 
-void OpcUaDataProvider::connect() {
+void PlcDataProvider::connect() {
     bool any = false;
     for (auto& [url, e] : endpoints_) {
         e.retry.reset();
         any = ensureConnected(e) || any;
     }
-    if (!any) throw std::runtime_error("nessun server OPC UA raggiungibile");
+    if (!any) throw std::runtime_error("nessun PLC " + name_ + " raggiungibile");
 }
 
-void OpcUaDataProvider::disconnect() {
+void PlcDataProvider::disconnect() {
     for (auto& [url, e] : endpoints_) e.client->close();
 }
 
-AcquisitionSnapshot OpcUaDataProvider::read() {
+AcquisitionSnapshot PlcDataProvider::read() {
     AcquisitionSnapshot snap;
     for (auto& [url, e] : endpoints_) {
-        std::vector<OpcUaClient::Value> values;
+        std::vector<PlcClient::Value> values;
         if (ensureConnected(e)) {
             try {
                 values = e.client->read();
                 snap.connected = true;
             } catch (const std::exception& ex) {
-                log::warn("opcua", "{}", ex.what());
+                log::warn(section_.c_str(), "{}", ex.what());
             }
         }
         for (auto& m : e.machines) {
             MachineSample s;
-            s.machineId = m.config.id;
+            s.machineId = m.id;
             s.reason = StopReason::CommunicationLoss;
             if (!values.empty()) {
                 std::string error;
                 try {
-                    s = decode(m.config, values.data() + m.firstNode);
+                    s = decode(m.mapping, m.id, values.data() + m.firstNode);
                 } catch (const std::exception& ex) {
                     error = ex.what();
                 }
                 if (error != m.lastError) {
-                    if (error.empty()) log::info("opcua", "dati di nuovo validi macchina={}", m.config.code);
-                    else log::warn("opcua", "dati non validi macchina={} errore={}", m.config.code, error);
+                    if (error.empty()) log::info(section_.c_str(), "dati di nuovo validi macchina={}", m.code);
+                    else log::warn(section_.c_str(), "dati non validi macchina={} errore={}", m.code, error);
                     m.lastError = error;
                 }
             }
             snap.samples.push_back(std::move(s));
         }
     }
-    if (!snap.connected) throw std::runtime_error("tutti i server OPC UA sono disconnessi");
+    if (!snap.connected) throw std::runtime_error("tutti i PLC " + name_ + " sono disconnessi");
     snap.ts = timeutil::now();
     return snap;
 }
 
-MachineSample OpcUaDataProvider::decode(const MachineConfig& machine, const OpcUaClient::Value* v) {
-    const auto& m = machine.opcua;
+MachineSample PlcDataProvider::decode(const PlcMapping& m, int machineId, const PlcClient::Value* v) {
     MachineSample s;
-    s.machineId = machine.id;
+    s.machineId = machineId;
 
     const int raw = integer(scalar(v[Status], "status"));
     if (m.statusMap.empty()) {

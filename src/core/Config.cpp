@@ -57,7 +57,7 @@ void requireOneOf(const std::string& v, std::initializer_list<const char*> allow
 }
 
 void requireProtocol(const std::string& p, const std::string& file, const std::string& field) {
-    requireOneOf(p, {"modbus_tcp", "opc_ua"}, file, field);
+    requireOneOf(p, {"modbus_tcp", "opc_ua", "ethernet_ip"}, file, field);
 }
 
 void requireRange(double v, double lo, double hi, const std::string& file, const std::string& field) {
@@ -215,9 +215,9 @@ void loadApplication(AppConfig& c, const json& j) {
     requireUnique(c.operators, f);
 }
 
-OpcUaMapping parseOpcUa(const json& x, const std::string& code) {
+PlcMapping parsePlc(const json& x, const std::string& code) {
     const std::string f = "machines.json";
-    OpcUaMapping o;
+    PlcMapping o;
     o.endpointUrl = x.value("endpointUrl", "");
     const json nodes = x.value("nodes", json::object());
     o.status = nodes.value("status", "");
@@ -229,12 +229,12 @@ OpcUaMapping parseOpcUa(const json& x, const std::string& code) {
     o.cycle = nodes.value("cycle", "");
     for (const auto& a : x.value("alarms", json::array())) {
         o.alarms.push_back({a.at("node"), a.value("code", 0)});
-        if (o.alarms.back().code < 0) fail(f, code + ".opcua.alarms: codice negativo");
+        if (o.alarms.back().code < 0) fail(f, code + ".alarms: codice negativo");
     }
     const json states = x.value("statusMap", json::object());
     for (const auto& [key, value] : states.items()) {
         int raw = 0, used = 0;
-        if (sscanf_s(key.c_str(), "%d%n", &raw, &used) != 1 || used != static_cast<int>(key.size())) fail(f, code + ".opcua.statusMap: '" + key + "' non e' un numero intero");
+        if (sscanf_s(key.c_str(), "%d%n", &raw, &used) != 1 || used != static_cast<int>(key.size())) fail(f, code + ".statusMap: '" + key + "' non e' un numero intero");
         o.statusMap[raw] = parseStatus(value, f);
     }
     return o;
@@ -281,7 +281,8 @@ MachineConfig parseMachine(const json& x) {
     }
     m.protocol = x.value("protocol", "");
     if (!m.protocol.empty()) requireProtocol(m.protocol, f, m.code + ".protocol");
-    if (const auto u = x.find("opcua"); u != x.end()) m.opcua = parseOpcUa(*u, m.code);
+    if (const auto u = x.find("opcua"); u != x.end()) m.opcua = parsePlc(*u, m.code + ".opcua");
+    if (const auto u = x.find("ethernetip"); u != x.end()) m.ethernetIp = parsePlc(*u, m.code + ".ethernetip");
     return m;
 }
 
@@ -329,8 +330,10 @@ void validateSimulation(const SimulationSettings& sim) {
 
 std::string AppConfig::liveSourceName() const {
     const auto uses = [this](const char* p) { return std::any_of(machines.begin(), machines.end(), [&](const auto& m) { return protocolOf(m) == p; }); };
-    const bool hasModbus = uses("modbus_tcp"), hasOpcUa = uses("opc_ua");
-    return hasModbus && hasOpcUa ? "Modbus + OPC UA" : hasOpcUa ? "OPC UA" : "Modbus TCP";
+    std::string out;
+    for (const auto& [key, label] : {std::pair{"modbus_tcp", "Modbus TCP"}, {"opc_ua", "OPC UA"}, {"ethernet_ip", "EtherNet/IP"}})
+        if (uses(key)) out += (out.empty() ? "" : " + ") + std::string(label);
+    return out.empty() ? "Modbus TCP" : out;
 }
 
 std::string AppConfig::machineLabel(int id) const {
@@ -435,14 +438,14 @@ void saveNetworkSettings(const std::string& directory, const NetworkSettings& n)
     writeJson(directory, "application.json", j);
 }
 
-void saveOpcUaMapping(const std::string& directory, int machineId, const OpcUaMapping& m) {
+void savePlcMapping(const std::string& directory, int machineId, const PlcMapping& m) {
     const std::string f = "machines.json";
     auto root = readJson<ordered_json>(directory, f);
     guarded(f, [&] {
         for (auto& x : root.at("machines")) {
             if (x.at("id") != machineId) continue;
-            x["protocol"] = "opc_ua";
-            auto& o = x["opcua"];
+            x["protocol"] = m.etherNetIp() ? "ethernet_ip" : "opc_ua";
+            auto& o = x[m.etherNetIp() ? "ethernetip" : "opcua"];
             o["endpointUrl"] = m.endpointUrl;
             auto nodes = ordered_json::object();
             for (const auto& [name, node] : {std::pair{"status", &m.status}, {"reason", &m.reason}, {"total", &m.total}, {"good", &m.good}, {"scrap", &m.scrap}, {"speed", &m.speed}, {"cycle", &m.cycle}})

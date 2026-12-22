@@ -324,19 +324,19 @@ std::string PlantServer::handle(Message type, Reader& in, const std::string& tok
             require(user, Permission::Configure);
             std::string endpoint, parent;
             in(endpoint, parent);
-            return reply(Status::Ok, awaitResult<std::vector<OpcUaClient::Node>>([&](auto done) { app_.browsePlc(endpoint, parent, std::move(done)); }));
+            return reply(Status::Ok, awaitResult<std::vector<PlcClient::Node>>([&](auto done) { app_.browsePlc(endpoint, parent, std::move(done)); }));
         }
         case Message::ReadPlc: {
             require(user, Permission::Configure);
             std::string endpoint;
             std::vector<std::string> nodes;
             in(endpoint, nodes);
-            return reply(Status::Ok, awaitResult<std::vector<OpcUaClient::Value>>([&](auto done) { app_.readPlc(endpoint, nodes, std::move(done)); }));
+            return reply(Status::Ok, awaitResult<std::vector<PlcClient::Value>>([&](auto done) { app_.readPlc(endpoint, nodes, std::move(done)); }));
         }
         case Message::SaveMapping: {
             require(user, Permission::Configure);
             int machine = 0;
-            OpcUaMapping mapping;
+            PlcMapping mapping;
             in(machine, mapping);
             for (const auto& [value, status] : mapping.statusMap)
                 if (static_cast<int>(status) < 0 || static_cast<int>(status) >= kStatusCount) throw std::runtime_error("Stato non valido");

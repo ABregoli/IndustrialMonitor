@@ -8,7 +8,7 @@
 
 #include "communication/CompositeDataProvider.h"
 #include "communication/ModbusDataProvider.h"
-#include "communication/OpcUaDataProvider.h"
+#include "communication/EtherNetIpDataProvider.h"
 #include "core/Path.h"
 #include "core/Time.h"
 #include "logging/Log.h"
@@ -116,12 +116,13 @@ std::unique_ptr<IDataProvider> Application::createProvider(const AppConfig& c) {
 }
 
 std::unique_ptr<IDataProvider> Application::createLiveProvider(const AppConfig& c) const {
-    std::vector<MachineConfig> modbus, opcua;
-    for (const auto& m : c.machines) (c.protocolOf(m) == "opc_ua" ? opcua : modbus).push_back(m);
+    std::vector<MachineConfig> modbus, opcua, ethernetIp;
+    for (const auto& m : c.machines) (c.protocolOf(m) == "opc_ua" ? opcua : c.protocolOf(m) == "ethernet_ip" ? ethernetIp : modbus).push_back(m);
 
     std::vector<std::unique_ptr<IDataProvider>> providers;
     if (!modbus.empty()) providers.push_back(std::make_unique<ModbusDataProvider>(std::move(modbus), c.liveTimeoutMs));
     if (!opcua.empty()) providers.push_back(std::make_unique<OpcUaDataProvider>(std::move(opcua), opcUaOptions(c)));
+    if (!ethernetIp.empty()) providers.push_back(std::make_unique<EtherNetIpDataProvider>(std::move(ethernetIp), c.liveTimeoutMs));
     if (providers.size() == 1) return std::move(providers.front());
     return std::make_unique<CompositeDataProvider>(std::move(providers));
 }
@@ -392,43 +393,46 @@ void Application::requestMappings(MappingsCallback done) {
     std::vector<MachineMapping> out;
     {
         std::lock_guard lock(configMutex_);
-        for (const auto& m : base_.machines) out.push_back({m.id, m.code + " " + m.name, base_.protocolOf(m) == "opc_ua", m.opcua});
+        for (const auto& m : base_.machines) out.push_back({m.id, m.code + " " + m.name, base_.protocolOf(m), m.opcua, m.ethernetIp});
     }
     ui_.post([done = std::move(done), out = std::move(out)] { done(out, ""); });
 }
 
 void Application::browsePlc(const std::string& endpoint, const std::string& parent, NodesCallback done) {
-    explorer_.browse(endpoint, parent, [this, done = std::move(done)](std::vector<OpcUaClient::Node> nodes, const std::string& error) {
+    explorer_.browse(endpoint, parent, [this, done = std::move(done)](std::vector<PlcClient::Node> nodes, const std::string& error) {
         ui_.post([done, nodes = std::move(nodes), error] { done(nodes, error); });
     });
 }
 
 void Application::readPlc(const std::string& endpoint, const std::vector<std::string>& nodes, ValuesCallback done) {
-    explorer_.read(endpoint, nodes, [this, done = std::move(done)](std::vector<OpcUaClient::Value> values, const std::string& error) {
+    explorer_.read(endpoint, nodes, [this, done = std::move(done)](std::vector<PlcClient::Value> values, const std::string& error) {
         ui_.post([done, values = std::move(values), error] { done(values, error); });
     });
 }
 
-void Application::saveMapping(int machineId, const OpcUaMapping& mapping, std::function<void(const std::string&)> done) {
+void Application::saveMapping(int machineId, const PlcMapping& mapping, std::function<void(const std::string&)> done) {
     lifecycle_.submit([this, machineId, mapping, done = std::move(done)] {
-        std::string error = OpcUaDataProvider::validate(mapping);
+        std::string error = PlcDataProvider::validate(mapping);
         if (error.empty()) {
             try {
-                saveOpcUaMapping(config()->directory, machineId, mapping);
+                savePlcMapping(config()->directory, machineId, mapping);
             } catch (const std::exception& e) {
                 error = e.what();
             }
         }
         if (error.empty()) {
-            log::info("opcua", "mappatura salvata macchina={} nodi={}", machineId, OpcUaDataProvider::nodes(mapping).size());
+            log::info("plc", "mappatura salvata macchina={} indirizzo={} variabili={}", machineId, mapping.endpointUrl, PlcDataProvider::nodes(mapping).size());
             const bool live = config()->mode == RunMode::Live;
             if (live) stopPipeline();
             updateBase([&](AppConfig& c) {
-                for (auto& m : c.machines) if (m.id == machineId) { m.protocol = "opc_ua"; m.opcua = mapping; }
+                for (auto& m : c.machines) if (m.id == machineId) {
+                    m.protocol = mapping.etherNetIp() ? "ethernet_ip" : "opc_ua";
+                    (mapping.etherNetIp() ? m.ethernetIp : m.opcua) = mapping;
+                }
             });
             if (live) startPipeline();
         } else {
-            log::warn("opcua", "mappatura non salvata macchina={} errore={}", machineId, error);
+            log::warn("plc", "mappatura non salvata macchina={} errore={}", machineId, error);
         }
         ui_.post([done, error] { done(error); });
     });

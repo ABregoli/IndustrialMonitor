@@ -14,7 +14,7 @@ im_test(unit_tests
   SOURCES unit/OeeTests.cpp unit/ProductionTests.cpp unit/AlarmTests.cpp unit/CoreTests.cpp unit/SimulatorTests.cpp unit/ExportTests.cpp unit/ChartTests.cpp unit/AuthTests.cpp
   LIBS im::app im::network im::charts)
 im_test(integration_tests
-  SOURCES integration/DatabaseTests.cpp integration/CommunicationTests.cpp integration/OpcUaTests.cpp integration/ApplicationTests.cpp integration/NetworkTests.cpp
+  SOURCES integration/DatabaseTests.cpp integration/CommunicationTests.cpp integration/OpcUaTests.cpp integration/EtherNetIpTests.cpp integration/ApplicationTests.cpp integration/NetworkTests.cpp
   LIBS im::app im::network ws2_32 open62541::open62541)
 im_test(gui_tests
   SOURCES integration/ChartWidgetTests.cpp
@@ -25,3 +25,10 @@ add_executable(opcua_demo_server integration/OpcUaDemoServer.cpp)
 target_link_libraries(opcua_demo_server PRIVATE GTest::gtest ws2_32 open62541::open62541)
 target_compile_options(opcua_demo_server PRIVATE /W4 /permissive- /utf-8)
 set_target_properties(opcua_demo_server PROPERTIES FOLDER "Tests")
+
+# Lo stesso con un PLC EtherNet/IP: eip_demo_server [porta]
+add_executable(eip_demo_server integration/EipDemoServer.cpp)
+target_link_libraries(eip_demo_server PRIVATE ws2_32)
+target_compile_definitions(eip_demo_server PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(eip_demo_server PRIVATE /W4 /permissive- /utf-8)
+set_target_properties(eip_demo_server PROPERTIES FOLDER "Tests")

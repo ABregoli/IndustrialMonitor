@@ -35,9 +35,9 @@ target_include_directories(im_database PRIVATE "${CMAKE_BINARY_DIR}/generated")
 
 im_module(communication
   SOURCES src/communication/AcquisitionService.cpp src/communication/ModbusTcpClient.cpp src/communication/ModbusDataProvider.cpp
-          src/communication/OpcUaClient.cpp src/communication/OpcUaDataProvider.cpp src/communication/CompositeDataProvider.cpp
-          src/communication/PlcExplorer.cpp
-  PUBLIC im::core PRIVATE ws2_32 open62541::open62541)
+          src/communication/OpcUaClient.cpp src/communication/PlcDataProvider.cpp src/communication/CompositeDataProvider.cpp
+          src/communication/PlcExplorer.cpp src/communication/EtherNetIpClient.cpp
+  PUBLIC im::core PRIVATE ws2_32 open62541::open62541 im::plctag nlohmann_json::nlohmann_json)
 im_module(simulator
   SOURCES src/simulator/SimulationEngine.cpp src/simulator/SimulatorDataProvider.cpp
   PUBLIC im::core im::communication)

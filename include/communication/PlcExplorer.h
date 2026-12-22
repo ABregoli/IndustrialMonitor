@@ -8,7 +8,7 @@
 #include <thread>
 #include <vector>
 
-#include "communication/OpcUaClient.h"
+#include "communication/PlcClient.h"
 
 namespace im {
 
@@ -17,11 +17,11 @@ namespace im {
 // accettano poche sessioni. Le callback arrivano dal thread interno.
 class PlcExplorer {
 public:
-    using OptionsSource = std::function<OpcUaClient::Options()>;  // letta a ogni connessione; puo' lanciare
-    using NodesCallback = std::function<void(std::vector<OpcUaClient::Node> nodes, const std::string& error)>;
-    using ValuesCallback = std::function<void(std::vector<OpcUaClient::Value> values, const std::string& error)>;
+    using Factory = std::function<std::unique_ptr<PlcClient>(const std::string& endpoint)>;  // usata a ogni connessione; puo' lanciare
+    using NodesCallback = std::function<void(std::vector<PlcClient::Node> nodes, const std::string& error)>;
+    using ValuesCallback = std::function<void(std::vector<PlcClient::Value> values, const std::string& error)>;
 
-    explicit PlcExplorer(OptionsSource options, int idleMs = 15'000);
+    explicit PlcExplorer(Factory create, int idleMs = 15'000);
     ~PlcExplorer();
     void browse(const std::string& endpoint, const std::string& parent, NodesCallback done);
     void read(const std::string& endpoint, std::vector<std::string> nodes, ValuesCallback done);
@@ -30,11 +30,11 @@ public:
 private:
     void submit(std::function<void()> task);
     void run();
-    OpcUaClient& client(const std::string& endpoint);
+    PlcClient& client(const std::string& endpoint);
 
-    OptionsSource options_;
+    Factory create_;
     int idleMs_;
-    std::unique_ptr<OpcUaClient> client_;  // solo thread interno
+    std::unique_ptr<PlcClient> client_;  // solo thread interno
     std::string endpoint_;
     std::mutex mutex_;
     std::condition_variable wake_;

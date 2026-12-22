@@ -66,7 +66,7 @@ TEST(Config, OpcUaMachineAlongsideModbus) {
     const auto c = loadConfig(d.str());
     EXPECT_EQ(c.protocolOf(c.machines[0]), "modbus_tcp");
     EXPECT_EQ(c.protocolOf(c.machines[1]), "opc_ua");
-    EXPECT_EQ(c.liveSourceName(), "Modbus + OPC UA");
+    EXPECT_EQ(c.liveSourceName(), "Modbus TCP + OPC UA");
     const auto& o = c.machines[1].opcua;
     EXPECT_EQ(o.endpointUrl, "opc.tcp://10.0.0.5:4840");
     EXPECT_EQ(o.good, "ns=2;s=Buoni");

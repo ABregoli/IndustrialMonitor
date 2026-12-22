@@ -5,7 +5,7 @@
 
 namespace im {
 
-PlcExplorer::PlcExplorer(OptionsSource options, int idleMs) : options_(std::move(options)), idleMs_(idleMs), thread_([this] { run(); }) {}
+PlcExplorer::PlcExplorer(Factory create, int idleMs) : create_(std::move(create)), idleMs_(idleMs), thread_([this] { run(); }) {}
 PlcExplorer::~PlcExplorer() { stop(); }
 
 void PlcExplorer::stop() {
@@ -45,11 +45,10 @@ void PlcExplorer::run() {
     client_.reset();
 }
 
-OpcUaClient& PlcExplorer::client(const std::string& endpoint) {
-    if (!endpoint.starts_with("opc.tcp://") || endpoint.size() == 10) throw std::runtime_error("L'indirizzo deve avere la forma opc.tcp://host:porta");
+PlcClient& PlcExplorer::client(const std::string& endpoint) {
     if (client_ && endpoint_ == endpoint && client_->connected()) return *client_;
     client_.reset();
-    auto fresh = std::make_unique<OpcUaClient>(endpoint, options_());
+    auto fresh = create_(endpoint);
     fresh->connect({});
     client_ = std::move(fresh);
     endpoint_ = endpoint;
@@ -58,7 +57,7 @@ OpcUaClient& PlcExplorer::client(const std::string& endpoint) {
 
 void PlcExplorer::browse(const std::string& endpoint, const std::string& parent, NodesCallback done) {
     submit([this, endpoint, parent, done = std::move(done)] {
-        std::vector<OpcUaClient::Node> nodes;
+        std::vector<PlcClient::Node> nodes;
         std::string error;
         try {
             nodes = client(endpoint).browse(parent);
@@ -71,7 +70,7 @@ void PlcExplorer::browse(const std::string& endpoint, const std::string& parent,
 
 void PlcExplorer::read(const std::string& endpoint, std::vector<std::string> nodes, ValuesCallback done) {
     submit([this, endpoint, nodes = std::move(nodes), done = std::move(done)] {
-        std::vector<OpcUaClient::Value> values;
+        std::vector<PlcClient::Value> values;
         std::string error;
         try {
             values = client(endpoint).read(nodes);
