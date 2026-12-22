@@ -12,7 +12,7 @@ namespace {
 constexpr int kItemHeight = 44, kSidebarTop = 78, kFooterHeight = 112;
 struct PageInfo { const char* title; Icon icon; };
 constexpr std::array<PageInfo, kPageCount> kPages{{{"Dashboard", Icon::Dashboard}, {"Macchine", Icon::Machine}, {"Linee", Icon::Line}, {"Analisi OEE", Icon::Gauge},
-                                                   {"Allarmi", Icon::Bell}, {"Registro eventi", Icon::History}, {"Report", Icon::Report}, {"Impostazioni", Icon::Settings}, {"Utenti", Icon::User}}};
+                                                   {"Allarmi", Icon::Bell}, {"Registro eventi", Icon::History}, {"Report", Icon::Report}, {"Variabili PLC", Icon::Plug}, {"Impostazioni", Icon::Settings}, {"Utenti", Icon::User}}};
 }  // namespace
 
 // ---- CustomSidebar ----------------------------------------------------------
@@ -139,8 +139,9 @@ void CustomHeader::draw() {
     draw::text("Sorgente dati", px, y() + 24, t.textMuted, t.sizeSmall);
     fl_color(connected_ ? t.good : t.critical);
     fl_pie(px, y() + 35, 9, 9, 0, 360);
-    draw::text(source_ + (connected_ ? " connesso" : " disconnesso"), px + 15, y() + 44, t.textPrimary, t.sizeNormal, true);
-    px += narrow ? 175 : 215;
+    const std::string source = source_ + (connected_ ? " connesso" : " disconnesso");
+    draw::text(source, px + 15, y() + 44, t.textPrimary, t.sizeNormal, true);
+    px += std::max(narrow ? 175 : 215, 15 + draw::width(source, t.sizeNormal, true) + 14);
     if (px + 105 < alarms_->x()) StatusIndicator::drawPill(px, y() + 19, 22, std::string(toString(mode_)), mode_ == RunMode::Live ? t.good : t.info);
     const TimeMs now = timeutil::now();
     draw::textIn(timeutil::format(now, "%H:%M:%S"), x() + w() - 128, y() + 10, 110, 24, t.textPrimary, t.sizeTitle + 3, FL_ALIGN_RIGHT, true);

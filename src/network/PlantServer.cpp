@@ -47,6 +47,14 @@ R await(Start&& start) {
     }
 }
 
+// Come await, per le risposte accompagnate da un errore.
+template <typename R, typename Start>
+R awaitResult(Start&& start) {
+    auto [value, error] = await<std::pair<R, std::string>>([&](auto done) { start([done](R v, const std::string& e) { done({std::move(v), e}); }); });
+    if (!error.empty()) throw std::runtime_error(error);
+    return value;
+}
+
 void checkFilter(const FilterState& f) {
     const bool custom = f.range == QuickRange::Custom;
     if (static_cast<int>(f.range) < 0 || f.range > QuickRange::Custom) throw std::runtime_error("Periodo non valido");
@@ -307,6 +315,35 @@ std::string PlantServer::handle(Message type, Reader& in, const std::string& tok
             std::lock_guard lock(loginMutex_);
             users_.changePassword(user.id, current, next);
             refreshSessions(user, true, token);
+            return reply(Status::Ok);
+        }
+        case Message::Mappings:
+            require(user, Permission::Configure);
+            return reply(Status::Ok, awaitResult<std::vector<MachineMapping>>([&](auto done) { app_.requestMappings(std::move(done)); }));
+        case Message::BrowsePlc: {
+            require(user, Permission::Configure);
+            std::string endpoint, parent;
+            in(endpoint, parent);
+            return reply(Status::Ok, awaitResult<std::vector<PlcClient::Node>>([&](auto done) { app_.browsePlc(endpoint, parent, std::move(done)); }));
+        }
+        case Message::ReadPlc: {
+            require(user, Permission::Configure);
+            std::string endpoint;
+            std::vector<std::string> nodes;
+            in(endpoint, nodes);
+            return reply(Status::Ok, awaitResult<std::vector<PlcClient::Value>>([&](auto done) { app_.readPlc(endpoint, nodes, std::move(done)); }));
+        }
+        case Message::SaveMapping: {
+            require(user, Permission::Configure);
+            int machine = 0;
+            PlcMapping mapping;
+            in(machine, mapping);
+            for (const auto& [value, status] : mapping.statusMap)
+                if (static_cast<int>(status) < 0 || static_cast<int>(status) >= kStatusCount) throw std::runtime_error("Stato non valido");
+            for (const auto& a : mapping.alarms) if (a.code < 0) throw std::runtime_error("Codice di allarme non valido");
+            log::info("server", "mappatura utente={} macchina={}", user.username, machine);
+            const auto error = await<std::string>([&](auto done) { app_.saveMapping(machine, mapping, std::move(done)); });
+            if (!error.empty()) throw std::runtime_error(error);
             return reply(Status::Ok);
         }
         case Message::Login:

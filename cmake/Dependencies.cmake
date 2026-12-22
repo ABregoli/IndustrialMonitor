@@ -83,6 +83,24 @@ FetchContent_Declare(open62541
   SYSTEM)
 FetchContent_MakeAvailable(open62541)
 
+# --- libplctag (EtherNet/IP) -------------------------------------------------
+# Se ne usa solo la libreria statica: EXCLUDE_FROM_ALL lascia fuori strumenti e DLL.
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(USE_MEM_SANITIZERS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(libplctag
+  GIT_REPOSITORY https://github.com/libplctag/libplctag.git
+  GIT_TAG v2.7.3
+  GIT_SHALLOW TRUE
+  SOURCE_SUBDIR solo-download)
+FetchContent_MakeAvailable(libplctag)
+add_subdirectory("${libplctag_SOURCE_DIR}" "${libplctag_BINARY_DIR}" EXCLUDE_FROM_ALL)
+add_library(plctag_headers INTERFACE)
+target_include_directories(plctag_headers SYSTEM INTERFACE "${libplctag_SOURCE_DIR}/src")
+target_link_libraries(plctag_headers INTERFACE plctag_static)
+add_library(im::plctag ALIAS plctag_headers)
+set_target_properties(plctag_static PROPERTIES FOLDER "ThirdParty")
+
 # --- GoogleTest -------------------------------------------------------------
 if(IM_BUILD_TESTS)
   set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)

@@ -32,6 +32,10 @@ Verde da 85%, giallo da 65%, rosso sotto. Le soglie si cambiano in Impostazioni.
 
 Registro eventi: selezionare una riga "Non riconosciuto", premere Riconosci. L'allarme resta registrato a nome dell'utente collegato.
 
+## Collegare le variabili di un PLC
+
+Pagina "Variabili PLC": [istruzioni](COMUNICAZIONE.md#mappare-le-variabili-dal-programma).
+
 ## Report
 
 Usano i filtri attivi e finiscono nella cartella `exports`. Da riga di comando:

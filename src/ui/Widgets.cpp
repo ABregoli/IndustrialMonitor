@@ -108,6 +108,9 @@ void CustomInput::setInvalid(bool invalid) {
 }
 
 void CustomInput::draw() {
+    // Ridisegno completo: quello parziale di Fl_Input lascia vuoto il resto del campo
+    // quando il contenitore ha appena ripassato lo sfondo.
+    clear_damage(static_cast<uchar>(damage() | FL_DAMAGE_ALL));
     Fl_Input::draw();
     if (size() == 0)  // anche con il cursore nel campo: e' la sua unica etichetta
         draw::textIn(placeholder_, x() + 9, y(), w() - 18, h(), Theme::get().textMuted, Theme::get().sizeNormal, FL_ALIGN_LEFT);
@@ -311,6 +314,15 @@ void CustomTable::setRows(std::vector<TableRow> rows) {
     rows_ = std::move(rows);
     scroll_ = std::clamp(scroll_, 0, maxScroll());
     redraw();
+}
+
+void CustomTable::reveal(std::int64_t id) {
+    for (int r = 0; r < static_cast<int>(rows_.size()); ++r) {
+        if (rows_[static_cast<std::size_t>(r)].id != id) continue;
+        scroll_ = std::clamp(scroll_, std::max(0, (r + 1) * kRowHeight - bodyHeight()), r * kRowHeight);
+        redraw();
+        return;
+    }
 }
 
 void CustomTable::resize(int X, int Y, int W, int H) {

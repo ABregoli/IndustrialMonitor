@@ -1,9 +1,26 @@
 # Comunicazione e dati reali
 
+## Mappare le variabili dal programma
+
+Pagina "Variabili PLC", per manutentori e amministratori:
+
+1. Scegliere la macchina e il protocollo, scrivere l'indirizzo del PLC e premere Collega:
+   - **OPC UA**: `opc.tcp://192.168.0.10:4840`
+   - **EtherNet/IP**: basta l'indirizzo IP, `192.168.0.10`. Se la CPU non è nello slot 0 aggiungere il percorso: `192.168.0.10/1,3` per lo slot 3.
+2. A sinistra aprire le cartelle del PLC. I valori si aggiornano ogni 2 secondi, utile per riconoscere la variabile giusta.
+3. A destra scegliere il dato (stato, pezzi totali...) e fare clic sulla variabile a sinistra: il programma passa da solo al dato successivo. Servono lo stato e almeno due contatori fra totali, buoni e scartati.
+4. Per ogni allarme premere "Aggiungi allarme", scegliere la variabile e indicare quale allarme segnala.
+5. In basso scrivere quale valore del PLC corrisponde a ogni stato. Più valori si separano con la virgola.
+6. Salvare. In LIVE la nuova mappatura è usata subito, altrimenti dal passaggio a LIVE.
+
+Una variabile non visibile nell'elenco si può scrivere a mano nel campo sotto la tabella. Una cartella mostra al massimo 2000 elementi. La pagina scrive in `config/machines.json`, descritto sotto; con la versione server-client, in quello del server. I registri Modbus si configurano nel file.
+
+Per provarla senza PLC, dopo la compilazione: `build\vs2022\tests\Release\opcua_demo_server.exe` avvia un PLC simulato su `opc.tcp://127.0.0.1:4840`, `eip_demo_server.exe` uno EtherNet/IP su `127.0.0.1`.
+
 ## Passare a LIVE
 
-1. In `config/application.json`, `live.protocol` indica il protocollo predefinito: `modbus_tcp` oppure `opc_ua`.
-2. In `config/machines.json` compilare per ogni macchina la sezione `modbus` o `opcua`. Il campo facoltativo `"protocol"` di una macchina prevale su quello predefinito, quindi lo stesso stabilimento può usare entrambi i protocolli.
+1. In `config/application.json`, `live.protocol` indica il protocollo predefinito: `modbus_tcp`, `opc_ua` oppure `ethernet_ip`.
+2. In `config/machines.json` compilare per ogni macchina la sezione `modbus`, `opcua` o `ethernetip`. Il campo facoltativo `"protocol"` di una macchina prevale su quello predefinito, quindi lo stesso stabilimento può usare più protocolli.
 3. In Impostazioni scegliere LIVE, oppure scrivere `"mode": "LIVE"` in `config/application.json`.
 
 Le macchine non raggiungibili appaiono OFFLINE e vengono ritentate con attesa crescente. Più macchine possono condividere lo stesso gateway o server.
@@ -99,6 +116,52 @@ Per i dettagli di una connessione non riuscita impostare `"logging": { "level": 
 - I valori sono letti a intervalli (`acquisition.pollIntervalMs`), senza sottoscrizioni OPC UA. Allarmi più brevi dell'intervallo possono sfuggire.
 - Gli eventi "Alarms & Conditions" di OPC UA non sono letti.
 - Il server deve permettere la richiesta degli endpoint senza cifratura, come previsto normalmente.
+
+## EtherNet/IP
+
+Legge per nome i tag di ControlLogix, CompactLogix, Micro800 e Omron NJ/NX. Il tipo di PLC viene riconosciuto da solo. Il programma legge soltanto.
+
+```json
+{
+  "id": 1, "code": "M01",
+  "protocol": "ethernet_ip",
+  "ethernetip": {
+    "endpointUrl": "eip://192.168.0.10",
+    "nodes": {
+      "status": "Pressa.Stato",
+      "total": "Pressa.PezziTotali",
+      "good": "Pressa.PezziBuoni",
+      "speed": "Program:Main.Velocita"
+    },
+    "statusMap": { "0": "STOPPED", "1": "RUNNING", "2": "ALARM" },
+    "alarms": [
+      { "node": "Pressa.RiparoAperto", "code": 107 },
+      { "node": "Pressa.ParolaAllarmi.3", "code": 105 },
+      { "node": "Pressa.CodiciAllarme{4}" }
+    ]
+  }
+}
+```
+
+I campi hanno lo stesso significato della sezione OPC UA. `endpointUrl` ha la forma `eip://host[:porta][/percorso]`; la porta predefinita è 44818. Senza percorso si usa quello solito: `1,0` (slot 0) per Logix, nessuno per Micro800, `18,indirizzo` per Omron. Per Omron scrivere l'indirizzo IP, non un nome.
+
+| Tag | Significato |
+|---|---|
+| `Stato` | tag del controllore |
+| `Program:Main.Stato` | tag di un programma |
+| `Pressa.Zone[2].Temperatura` | campo di una struttura, elemento di un vettore |
+| `Pressa.ParolaAllarmi.3` | bit 3 di un intero |
+| `Pressa.CodiciAllarme{4}` | i primi quattro elementi di un vettore, per i codici di allarme |
+
+I singoli bit di un intero non compaiono nell'elenco: scegliere la variabile e aggiungere `.3` nel campo sotto la tabella. I vettori di BOOL invece si aprono bit per bit.
+
+### Limiti
+
+- Provato solo con PLC simulati, non con un PLC fisico. Elenco e lettura di strutture, vettori e programmi sono stati provati con un simulatore Logix scritto per questo progetto; Micro800 e Omron solo con il simulatore di libplctag, su tag semplici.
+- PLC-5, SLC 500 e MicroLogix non sono gestiti.
+- Sui Logix il tag deve avere "External Access" diverso da None.
+- EtherNet/IP non cifra e non chiede credenziali: tenere il PLC su una rete isolata.
+- Testi, date e strutture intere non sono utilizzabili come dati.
 
 ## Aggiungere una sorgente
 

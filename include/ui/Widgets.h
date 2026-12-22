@@ -198,6 +198,7 @@ public:
     void setSort(int column, bool descending) { sortColumn_ = column; descending_ = descending; redraw(); }
     void setSelected(std::int64_t id) { if (selected_ != id) { selected_ = id; redraw(); } }
     std::int64_t selected() const { return selected_; }
+    void reveal(std::int64_t id);  // scorre quanto basta per mostrare la riga
     void setEmptyText(std::string s) { empty_ = std::move(s); }
     std::function<void(int column)> onSort;
     std::function<void(std::int64_t id)> onRow;

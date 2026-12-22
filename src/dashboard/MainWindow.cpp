@@ -52,7 +52,7 @@ MainWindow::MainWindow(PlantService& app, UserService* users, int w, int h)
     statusBar_ = new ui::StatusBar;
     overlay_ = new LoadingOverlay;
     pages_ = {new DashboardPage(context_), new MachinesPage(context_), new LinesPage(context_), new OeePage(context_),
-              new AlarmsPage(context_), new EventsPage(context_), new ReportsPage(context_), new SettingsPage(context_), new UsersPage(context_)};
+              new AlarmsPage(context_), new EventsPage(context_), new ReportsPage(context_), new MappingPage(context_), new SettingsPage(context_), new UsersPage(context_)};
     for (Fl_Widget* o : std::initializer_list<Fl_Widget*>{sidebar_, header_, filterBar_, statusBar_, overlay_}) add(o);
     for (auto* p : pages_) add(p);
     end();

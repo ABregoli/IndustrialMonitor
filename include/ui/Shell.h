@@ -10,8 +10,8 @@
 
 namespace im::ui {
 
-enum class PageId { Dashboard, Machines, Lines, Oee, Alarms, Events, Reports, Settings, Users };
-inline constexpr int kPageCount = 9;
+enum class PageId { Dashboard, Machines, Lines, Oee, Alarms, Events, Reports, Mapping, Settings, Users };
+inline constexpr int kPageCount = 10;
 
 class CustomSidebar : public Fl_Widget {
 public:

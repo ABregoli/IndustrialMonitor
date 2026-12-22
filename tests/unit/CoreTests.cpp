@@ -66,7 +66,7 @@ TEST(Config, OpcUaMachineAlongsideModbus) {
     const auto c = loadConfig(d.str());
     EXPECT_EQ(c.protocolOf(c.machines[0]), "modbus_tcp");
     EXPECT_EQ(c.protocolOf(c.machines[1]), "opc_ua");
-    EXPECT_EQ(c.liveSourceName(), "Modbus + OPC UA");
+    EXPECT_EQ(c.liveSourceName(), "Modbus TCP + OPC UA");
     const auto& o = c.machines[1].opcua;
     EXPECT_EQ(o.endpointUrl, "opc.tcp://10.0.0.5:4840");
     EXPECT_EQ(o.good, "ns=2;s=Buoni");
@@ -84,6 +84,31 @@ TEST(Config, RejectsUnknownProtocolAndSecurity) {
         replaceIn(d.file("application.json"), from, to);
         EXPECT_THROW(loadConfig(d.str()), std::runtime_error) << to;
     }
+}
+
+TEST(Config, WithoutAServerThePcWorksAlone) {
+    test::TempDir d;
+    copyConfig(d);
+    auto n = loadConfig(d.str()).network;
+    EXPECT_FALSE(n.client);  // valore iniziale
+    n.client = true;
+    n.server = "plc-server";
+    saveNetworkSettings(d.str(), n);
+    EXPECT_TRUE(loadConfig(d.str()).network.client);
+    n.server = "";
+    EXPECT_THROW(saveNetworkSettings(d.str(), n), std::runtime_error);
+    n.client = false;
+    saveNetworkSettings(d.str(), n);
+    EXPECT_FALSE(loadConfig(d.str()).network.client);
+    // File scritto a mano: modo client senza indirizzo del server.
+    const auto path = pathFromUtf8(d.file("application.json"));
+    std::stringstream text;
+    text << std::ifstream(path).rdbuf();
+    std::string s = text.str();
+    const auto at = s.find("\"standalone\"");
+    ASSERT_NE(at, std::string::npos);
+    std::ofstream(path) << s.replace(at, 12, "\"client\"");
+    EXPECT_FALSE(loadConfig(d.str()).network.client);
 }
 
 TEST(Config, UserSettingsRoundTrip) {

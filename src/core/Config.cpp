@@ -57,7 +57,7 @@ void requireOneOf(const std::string& v, std::initializer_list<const char*> allow
 }
 
 void requireProtocol(const std::string& p, const std::string& file, const std::string& field) {
-    requireOneOf(p, {"modbus_tcp", "opc_ua"}, file, field);
+    requireOneOf(p, {"modbus_tcp", "opc_ua", "ethernet_ip"}, file, field);
 }
 
 void requireRange(double v, double lo, double hi, const std::string& file, const std::string& field) {
@@ -81,7 +81,8 @@ const T* findById(const std::vector<T>& v, int id) {
 
 void validateNetwork(const NetworkSettings& n) {
     const std::string f = "application.json";
-    if (n.server.empty() || n.server.size() > 253) fail(f, "network.server mancante");
+    if (n.client && n.server.empty()) fail(f, "indicare il nome o l'indirizzo del server");
+    if (n.server.size() > 253) fail(f, "network.server troppo lungo");
     requireRange(n.port, 1, 65535, f, "network.port");
     requireRange(n.maxClients, 1, 500, f, "network.maxClients");
     requireRange(n.offlineDays, 1, 3650, f, "network.offlineDays");
@@ -167,8 +168,9 @@ void loadApplication(AppConfig& c, const json& j) {
     auto& n = c.network;
     const std::string role = net.value("mode", "standalone");
     requireOneOf(role, {"standalone", "client"}, f, "network.mode");
-    n.client = role == "client";
     n.server = net.value("server", n.server);
+    if (n.server.find_first_not_of(" \t") == std::string::npos) n.server.clear();
+    n.client = role == "client" && !n.server.empty();  // senza un server indicato il PC lavora da solo
     n.port = net.value("port", n.port);
     n.bindAddress = net.value("bindAddress", n.bindAddress);
     n.maxClients = net.value("maxClients", n.maxClients);
@@ -213,9 +215,9 @@ void loadApplication(AppConfig& c, const json& j) {
     requireUnique(c.operators, f);
 }
 
-OpcUaMapping parseOpcUa(const json& x, const std::string& code) {
+PlcMapping parsePlc(const json& x, const std::string& code) {
     const std::string f = "machines.json";
-    OpcUaMapping o;
+    PlcMapping o;
     o.endpointUrl = x.value("endpointUrl", "");
     const json nodes = x.value("nodes", json::object());
     o.status = nodes.value("status", "");
@@ -227,12 +229,12 @@ OpcUaMapping parseOpcUa(const json& x, const std::string& code) {
     o.cycle = nodes.value("cycle", "");
     for (const auto& a : x.value("alarms", json::array())) {
         o.alarms.push_back({a.at("node"), a.value("code", 0)});
-        if (o.alarms.back().code < 0) fail(f, code + ".opcua.alarms: codice negativo");
+        if (o.alarms.back().code < 0) fail(f, code + ".alarms: codice negativo");
     }
     const json states = x.value("statusMap", json::object());
     for (const auto& [key, value] : states.items()) {
         int raw = 0, used = 0;
-        if (sscanf_s(key.c_str(), "%d%n", &raw, &used) != 1 || used != static_cast<int>(key.size())) fail(f, code + ".opcua.statusMap: '" + key + "' non e' un numero intero");
+        if (sscanf_s(key.c_str(), "%d%n", &raw, &used) != 1 || used != static_cast<int>(key.size())) fail(f, code + ".statusMap: '" + key + "' non e' un numero intero");
         o.statusMap[raw] = parseStatus(value, f);
     }
     return o;
@@ -279,21 +281,22 @@ MachineConfig parseMachine(const json& x) {
     }
     m.protocol = x.value("protocol", "");
     if (!m.protocol.empty()) requireProtocol(m.protocol, f, m.code + ".protocol");
-    if (const auto u = x.find("opcua"); u != x.end()) m.opcua = parseOpcUa(*u, m.code);
+    if (const auto u = x.find("opcua"); u != x.end()) m.opcua = parsePlc(*u, m.code + ".opcua");
+    if (const auto u = x.find("ethernetip"); u != x.end()) m.ethernetIp = parsePlc(*u, m.code + ".ethernetip");
     return m;
 }
 
 // Scrittura su file temporaneo e sostituzione: un'interruzione non lascia
 // una configurazione troncata.
-void writeApplication(const std::string& directory, const ordered_json& j) {
-    const auto target = pathFromUtf8(directory) / "application.json";
+void writeJson(const std::string& directory, const std::string& name, const ordered_json& j) {
+    const auto target = pathFromUtf8(directory) / name;
     auto temp = target;
     temp += ".tmp";
     {
         std::ofstream out(temp, std::ios::binary);
         out << j.dump(2) << '\n';
         out.close();
-        if (!out) throw std::runtime_error("Impossibile salvare application.json");
+        if (!out) throw std::runtime_error("Impossibile salvare " + name);
     }
     std::filesystem::rename(temp, target);
 }
@@ -327,8 +330,10 @@ void validateSimulation(const SimulationSettings& sim) {
 
 std::string AppConfig::liveSourceName() const {
     const auto uses = [this](const char* p) { return std::any_of(machines.begin(), machines.end(), [&](const auto& m) { return protocolOf(m) == p; }); };
-    const bool hasModbus = uses("modbus_tcp"), hasOpcUa = uses("opc_ua");
-    return hasModbus && hasOpcUa ? "Modbus + OPC UA" : hasOpcUa ? "OPC UA" : "Modbus TCP";
+    std::string out;
+    for (const auto& [key, label] : {std::pair{"modbus_tcp", "Modbus TCP"}, {"opc_ua", "OPC UA"}, {"ethernet_ip", "EtherNet/IP"}})
+        if (uses(key)) out += (out.empty() ? "" : " + ") + std::string(label);
+    return out.empty() ? "Modbus TCP" : out;
 }
 
 std::string AppConfig::machineLabel(int id) const {
@@ -420,7 +425,7 @@ void saveUserSettings(const AppConfig& c) {
     s["alarmRateMultiplier"] = c.simulation.alarmRateMultiplier;
     s["stopDurationMultiplier"] = c.simulation.stopDurationMultiplier;
     s["scrapRateMultiplier"] = c.simulation.scrapRateMultiplier;
-    writeApplication(c.directory, j);
+    writeJson(c.directory, "application.json", j);
 }
 
 void saveNetworkSettings(const std::string& directory, const NetworkSettings& n) {
@@ -430,7 +435,35 @@ void saveNetworkSettings(const std::string& directory, const NetworkSettings& n)
     net["mode"] = n.client ? "client" : "standalone";
     net["server"] = n.server;
     net["port"] = n.port;
-    writeApplication(directory, j);
+    writeJson(directory, "application.json", j);
+}
+
+void savePlcMapping(const std::string& directory, int machineId, const PlcMapping& m) {
+    const std::string f = "machines.json";
+    auto root = readJson<ordered_json>(directory, f);
+    guarded(f, [&] {
+        for (auto& x : root.at("machines")) {
+            if (x.at("id") != machineId) continue;
+            x["protocol"] = m.etherNetIp() ? "ethernet_ip" : "opc_ua";
+            auto& o = x[m.etherNetIp() ? "ethernetip" : "opcua"];
+            o["endpointUrl"] = m.endpointUrl;
+            auto nodes = ordered_json::object();
+            for (const auto& [name, node] : {std::pair{"status", &m.status}, {"reason", &m.reason}, {"total", &m.total}, {"good", &m.good}, {"scrap", &m.scrap}, {"speed", &m.speed}, {"cycle", &m.cycle}})
+                if (!node->empty()) nodes[name] = *node;
+            o["nodes"] = std::move(nodes);
+            o.erase("statusMap");
+            for (const auto& [value, status] : m.statusMap) o["statusMap"][std::to_string(value)] = std::string(toString(status));
+            o.erase("alarms");
+            for (const auto& a : m.alarms) {
+                ordered_json alarm{{"node", a.node}};
+                if (a.code) alarm["code"] = a.code;
+                o["alarms"].push_back(std::move(alarm));
+            }
+            return;
+        }
+        fail(f, "macchina " + std::to_string(machineId) + " inesistente");
+    });
+    writeJson(directory, f, root);
 }
 
 }  // namespace im

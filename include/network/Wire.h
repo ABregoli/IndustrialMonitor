@@ -13,16 +13,18 @@
 
 #include "analytics/Analytics.h"
 #include "auth/Users.h"
+#include "core/PlantService.h"
 
 namespace im::wire {
 
-inline constexpr int kProtocolVersion = 1;
+inline constexpr int kProtocolVersion = 3;
 
 enum class Message : std::uint8_t {
     Login, Resume,  // gli unici ammessi prima dell'accesso
     State, Config, Analytics, AlarmPage, Report,
     Acknowledge, SetMode, SetSimulation, SetThresholds, Backup,
     Users, SaveUser, ChangePassword,
+    Mappings, BrowsePlc, ReadPlc, SaveMapping,
 };
 enum class Status : std::uint8_t { Ok, Error, Rejected, Locked, SessionEnded, Incompatible };
 
@@ -95,7 +97,7 @@ private:
 // Nel namespace dei tipi: le funzioni vengono trovate in base agli argomenti.
 namespace im {
 template <typename A> void fields(A& a, OeeParameters& v) { a(v.idealCycleSec, v.targetOee, v.targetAvailability, v.targetPerformance, v.targetQuality, v.capPerformance, v.maintenanceIsPlanned, v.offlineIsDowntime, v.warningIsOperating); }
-// Indirizzi dei PLC e nodi restano sul server.
+// Indirizzi dei PLC e nodi restano sul server, tranne che per chi li configura (MachineMapping).
 template <typename A> void fields(A& a, MachineConfig& v) { a(v.id, v.code, v.name, v.description, v.lineId, v.shiftTarget, v.oee, v.protocol); }
 template <typename A> void fields(A& a, LineConfig& v) { a(v.id, v.name, v.description); }
 template <typename A> void fields(A& a, ShiftBreak& v) { a(v.startMin, v.minutes); }
@@ -135,5 +137,10 @@ template <typename A> void fields(A& a, AnalyticsResult& v) {
 }
 template <typename A> void fields(A& a, AlarmQuery& v) { a(v.from, v.to, v.machineIds, v.shiftId, v.severity, v.state, v.text, v.sort, v.descending, v.limit, v.offset); }
 template <typename A> void fields(A& a, AlarmPage& v) { a(v.events, v.totalCount); }
+template <typename A> void fields(A& a, PlcAlarmNode& v) { a(v.node, v.code); }
+template <typename A> void fields(A& a, PlcMapping& v) { a(v.endpointUrl, v.status, v.reason, v.total, v.good, v.scrap, v.speed, v.cycle, v.alarms, v.statusMap); }
+template <typename A> void fields(A& a, MachineMapping& v) { a(v.machineId, v.label, v.protocol, v.opcua, v.ethernetIp); }
+template <typename A> void fields(A& a, PlcClient::Value& v) { a(v.numbers, v.error); }
+template <typename A> void fields(A& a, PlcClient::Node& v) { a(v.id, v.name, v.variable, v.value); }
 template <typename A> void fields(A& a, User& v) { a(v.id, v.username, v.name, v.role, v.active, v.lastLogin); }
 }  // namespace im

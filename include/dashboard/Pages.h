@@ -2,6 +2,7 @@
 #include <array>
 #include <map>
 
+#include "communication/PlcDataProvider.h"
 #include "dashboard/Page.h"
 #include "dashboard/Presenter.h"
 
@@ -207,6 +208,67 @@ private:
     ui::CustomCard* folderCard_;
     ui::Label* folder_;
     ui::CustomButton* open_;
+};
+
+// Collega le variabili OPC UA di un PLC ai dati di una macchina.
+class MappingPage : public Page {
+public:
+    explicit MappingPage(UiContext& ctx);
+    ~MappingPage() override;
+    void onShow() override;
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    struct Draft {
+        MachineMapping saved;  // con le modifiche in corso
+        std::array<PlcDataProvider::StatusCodes, 2> allCodes;  // un protocollo per posto, come le mappature
+        bool etherNetIp = false;                               // protocollo mostrato
+        bool dirty = false;
+        PlcMapping& map() { return etherNetIp ? saved.ethernetIp : saved.opcua; }
+        PlcDataProvider::StatusCodes& codes() { return allCodes[etherNetIp ? 1 : 0]; }
+    };
+    static void onTimer(void* data);
+    Draft* draft();
+    int fieldCount();
+    std::string* selectedNode();
+    std::string fieldLabel(int index);
+    void load();
+    void selectMachine(int id);
+    void selectProtocol(bool etherNetIp);
+    void forgetPlc();
+    std::string address();  // completo di protocollo
+    void selectField(int index);
+    void clearField();
+    void connectPlc();
+    void open(const std::string& address);  // cartella in cima a stack_
+    void back();
+    void pick(std::size_t index);
+    void changed();
+    void refreshValues();
+    void showStatus();
+    void showNodes();
+    void showFields();
+    void save();
+
+    ui::CustomCard *plcCard_, *nodesCard_, *fieldsCard_, *codesCard_;
+    ui::CustomChoice *machine_, *protocol_, *alarm_;
+    ui::CustomInput *endpoint_, *search_, *node_;
+    ui::CustomButton *connect_, *save_, *back_, *clear_, *addAlarm_;
+    ui::Label *status_, *path_, *hint_, *codesHint_;
+    ui::CustomTable *nodes_, *fields_;
+    std::array<ui::Label*, kStatusCount> codeLabels_{};
+    std::array<ui::CustomInput*, kStatusCount> codes_{};
+
+    std::vector<Draft> drafts_;
+    int machineId_ = 0, field_ = 0;
+    std::string connected_;  // vuoto = non collegato
+    std::vector<std::pair<std::string, std::string>> stack_{{"", "PLC"}};  // nodo e nome delle cartelle aperte
+    std::vector<PlcClient::Node> list_;
+    std::map<std::string, PlcClient::Value> fieldValues_;
+    int generation_ = 0;  // scarta le risposte superate
+    bool reading_ = false;
 };
 
 class SettingsPage : public Page {

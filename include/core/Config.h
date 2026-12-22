@@ -88,7 +88,7 @@ struct AppConfig {
     const ShiftConfig* shift(int id) const;
     const OperatorConfig* operatorById(int id) const;
     const std::string& protocolOf(const MachineConfig& m) const { return m.protocol.empty() ? liveProtocol : m.protocol; }
-    std::string liveSourceName() const;      // "Modbus TCP", "OPC UA" o entrambi
+    std::string liveSourceName() const;      // "Modbus TCP", "OPC UA", "EtherNet/IP" o piu' d'uno
     std::string machineLabel(int id) const;  // "M01 Pressa 250T"
 
     // Macchine usate dal simulatore: applica machineCount, generando
@@ -106,6 +106,8 @@ void validateSimulation(const SimulationSettings& settings);
 // Salva in application.json i soli parametri modificabili dall'interfaccia,
 // preservando il resto del file.
 void saveUserSettings(const AppConfig& config);
+// Scrive in machines.json protocollo e variabili di una macchina, preservando il resto.
+void savePlcMapping(const std::string& directory, int machineId, const PlcMapping& mapping);
 // Salva modalita' e indirizzo del server; valgono dal riavvio. Lancia se i valori non sono validi.
 void saveNetworkSettings(const std::string& directory, const NetworkSettings& network);
 

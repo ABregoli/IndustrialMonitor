@@ -318,19 +318,23 @@ std::string RemotePlant::exportDirectory() const {
 
 std::string RemotePlant::databasePath(RunMode) const { return "Sul server " + session_.address.label(); }
 
-void RemotePlant::requestUsers(ListCallback done) {
-    net_.submit([this, done = std::move(done)] {
-        std::vector<User> users;
+// Richiesta con un risultato e un errore, entrambi consegnati al chiamante.
+template <typename R, typename... T>
+void RemotePlant::query(std::function<void(R, const std::string&)> done, Message type, T... args) {
+    net_.submit([this, type, args..., done = std::move(done)] {
+        R result;
         std::string error;
         try {
-            const auto answer = call(Message::Users);
-            users = Reader(answer).value<std::vector<User>>();
+            const auto answer = call(type, args...);
+            result = Reader(answer).value<R>();
         } catch (const std::exception& e) {
             error = e.what();
         }
-        ui_.post([done, users = std::move(users), error] { done(users, error); });
+        ui_.post([done, result = std::move(result), error] { done(result, error); });
     });
 }
+
+void RemotePlant::requestUsers(ListCallback done) { query<std::vector<User>>(std::move(done), Message::Users); }
 
 void RemotePlant::saveUser(const User& user, const std::string& password, DoneCallback done) {
     net_.submit([this, user, password, done = std::move(done)] {
@@ -349,6 +353,28 @@ void RemotePlant::changePassword(const std::string& current, const std::string& 
         std::string error;
         try {
             call(Message::ChangePassword, current, next);
+        } catch (const std::exception& e) {
+            error = e.what();
+        }
+        ui_.post([done, error] { done(error); });
+    });
+}
+
+void RemotePlant::requestMappings(MappingsCallback done) { query<std::vector<MachineMapping>>(std::move(done), Message::Mappings); }
+
+void RemotePlant::browsePlc(const std::string& endpoint, const std::string& parent, NodesCallback done) {
+    query<std::vector<PlcClient::Node>>(std::move(done), Message::BrowsePlc, endpoint, parent);
+}
+
+void RemotePlant::readPlc(const std::string& endpoint, const std::vector<std::string>& nodes, ValuesCallback done) {
+    query<std::vector<PlcClient::Value>>(std::move(done), Message::ReadPlc, endpoint, nodes);
+}
+
+void RemotePlant::saveMapping(int machineId, const PlcMapping& mapping, std::function<void(const std::string&)> done) {
+    net_.submit([this, machineId, mapping, done = std::move(done)] {
+        std::string error;
+        try {
+            call(Message::SaveMapping, machineId, mapping);
         } catch (const std::exception& e) {
             error = e.what();
         }

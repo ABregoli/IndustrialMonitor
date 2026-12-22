@@ -1,13 +1,11 @@
 #pragma once
-#include <memory>
-#include <string>
-#include <vector>
+#include "communication/PlcClient.h"
 
 namespace im {
 
 // Client OPC UA in sola lettura basato su open62541, le cui intestazioni restano
 // confinate nel file di implementazione. Lancia std::runtime_error.
-class OpcUaClient {
+class OpcUaClient : public PlcClient {
 public:
     struct Options {
         int timeoutMs = 1500;
@@ -18,22 +16,19 @@ public:
         // issuers, crl, rejected (server rifiutati, da spostare in trusted).
         std::string pkiDirectory;
     };
-    // Valore letto: `numbers` ha un elemento per gli scalari, piu' d'uno per i
-    // vettori. `error` non vuoto = dato non utilizzabile.
-    struct Value {
-        std::vector<double> numbers;
-        std::string error;
-    };
 
     OpcUaClient(std::string endpointUrl, Options options);
-    ~OpcUaClient();
+    ~OpcUaClient() override;
     OpcUaClient(const OpcUaClient&) = delete;
     OpcUaClient& operator=(const OpcUaClient&) = delete;
 
-    void connect(const std::vector<std::string>& nodes);  // nodi letti da read(); vuoto = non configurato
-    void close();
-    bool connected() const;
-    std::vector<Value> read();  // stesso ordine di connect()
+    void connect(const std::vector<std::string>& nodes) override;
+    void close() override;
+    bool connected() const override;
+    std::vector<Value> read() override;
+    std::vector<Value> read(const std::vector<std::string>& nodes) override;
+    // Oggetti e variabili, senza i nodi interni del server; la radice e' la cartella Objects.
+    std::vector<Node> browse(const std::string& parent) override;
 
     static bool validNode(const std::string& node);
 

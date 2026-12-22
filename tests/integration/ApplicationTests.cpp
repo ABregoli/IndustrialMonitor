@@ -140,6 +140,7 @@ TEST_F(ApplicationTest, SwitchingToLiveUsesADifferentSourceAndDatabase) {
 TEST_F(ApplicationTest, AcknowledgeAndLiveParameterChange) {
     config.simulation.alarmRateMultiplier = 100;
     config.simulation.machineCount = 60;  // con 10 macchine a volte nessun allarme compariva entro il tempo massimo
+    config.simulation.historyDays = 0;    // lo storico di 60 macchine in Debug occupava quasi tutto il tempo massimo
     auto app = make();
     ASSERT_TRUE(ui.waitUntil([&] {
         if (!ready || !last) return false;
