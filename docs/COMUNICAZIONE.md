@@ -2,12 +2,15 @@
 
 ## Passare a LIVE
 
-1. In `config/machines.json` impostare per ogni macchina `modbus.host`, `port`, `unitId` e `baseRegister`.
-2. In Impostazioni scegliere LIVE, oppure scrivere `"mode": "LIVE"` in `config/application.json`.
+1. In `config/application.json`, `live.protocol` indica il protocollo predefinito: `modbus_tcp` oppure `opc_ua`.
+2. In `config/machines.json` compilare per ogni macchina la sezione `modbus` o `opcua`. Il campo facoltativo `"protocol"` di una macchina prevale su quello predefinito, quindi lo stesso stabilimento può usare entrambi i protocolli.
+3. In Impostazioni scegliere LIVE, oppure scrivere `"mode": "LIVE"` in `config/application.json`.
 
-Le macchine non raggiungibili appaiono OFFLINE e vengono ritentate con attesa crescente. Più macchine possono condividere lo stesso gateway.
+Le macchine non raggiungibili appaiono OFFLINE e vengono ritentate con attesa crescente. Più macchine possono condividere lo stesso gateway o server.
 
-## Mappa registri
+I file già presenti accanto all'eseguibile non vengono sostituiti dagli aggiornamenti: se manca la sezione `live.opcua` valgono i valori predefiniti riportati sotto.
+
+## Modbus TCP: mappa registri
 
 14 holding register consecutivi per macchina (funzione 03), a partire da `baseRegister`. I valori a 32 bit hanno la parola alta per prima.
 
@@ -24,6 +27,79 @@ Le macchine non raggiungibili appaiono OFFLINE e vengono ritentate con attesa cr
 
 I contatori sono cumulativi e possono azzerarsi: contano le differenze. I codici non presenti in `alarms.json` vengono comunque registrati.
 
+## OPC UA
+
+Il programma legge soltanto: non scrive nulla sul PLC. Indirizzo e nodi dipendono dal progetto del PLC e si ricavano con un client come UaExpert. I nomi seguenti sono un esempio da sostituire:
+
+```json
+{
+  "id": 1, "code": "M01",
+  "protocol": "opc_ua",
+  "opcua": {
+    "endpointUrl": "opc.tcp://192.168.0.10:4840",
+    "nodes": {
+      "status": "ns=2;s=M01.Stato",
+      "total": "ns=2;s=M01.PezziTotali",
+      "good": "ns=2;s=M01.PezziBuoni",
+      "speed": "ns=2;s=M01.Velocita",
+      "cycle": "ns=2;s=M01.UltimoCiclo"
+    },
+    "statusMap": { "0": "STOPPED", "1": "RUNNING", "2": "ALARM" },
+    "alarms": [
+      { "node": "ns=2;s=M01.RiparoAperto", "code": 107 },
+      { "node": "ns=2;s=M01.CodiciAllarme" }
+    ]
+  }
+}
+```
+
+(Gli altri campi della macchina, come `name`, `lineId` e `oee`, restano invariati.)
+
+| Campo | Obbligatorio | Significato |
+|---|---|---|
+| `nodes.status` | sì | Numero o booleano. Senza `statusMap` vale la codifica Modbus: 0 RUNNING ... 5 OFFLINE |
+| `nodes.total`, `good`, `scrap` | almeno due | Contatori cumulativi; il terzo viene calcolato |
+| `nodes.speed` | no | Pezzi al minuto, senza fattori di scala |
+| `nodes.cycle` | no | Ultimo ciclo in secondi |
+| `nodes.reason` | no | Causa del fermo, `StopReason` in `include/core/Types.h` |
+| `statusMap` | no | Traduce i valori del PLC in RUNNING, STOPPED, ALARM, WARNING, MAINTENANCE, OFFLINE |
+| `alarms` | no | Con `code`: allarme attivo quando il nodo è vero o diverso da zero. Senza `code`: il nodo contiene il codice, o un vettore di codici, con 0 = nessuno |
+
+I nodi si scrivono `ns=2;s=Nome`, `ns=2;i=1001` oppure `nsu=uri-del-namespace;s=Nome`. L'ultima forma continua a funzionare anche se il server cambia la numerazione dei namespace.
+
+Se stato, contatori o allarmi non sono leggibili o hanno qualità diversa da Good, la macchina risulta OFFLINE e il log indica il campo. Velocità, ciclo e causa del fermo illeggibili non la mettono fuori linea.
+
+### Sicurezza
+
+Le impostazioni in `application.json` valgono per tutti i server:
+
+```json
+"live": {
+  "protocol": "opc_ua",
+  "timeoutMs": 1500,
+  "opcua": { "securityMode": "None", "securityPolicy": "Basic256Sha256", "username": "", "passwordVariable": "IM_OPCUA_PASSWORD", "pkiPath": "pki" }
+}
+```
+
+- `securityMode`: `None`, `Sign` o `SignAndEncrypt`. Il valore iniziale `None` non cifra nulla: su una rete non isolata usare `SignAndEncrypt`.
+- `securityPolicy`: `Basic256Sha256`, `Aes128_Sha256_RsaOaep` o `Aes256_Sha256_RsaPss`.
+- `username`: vuoto = accesso anonimo. La password si imposta nella variabile d'ambiente indicata da `passwordVariable`, non nei file. Se il server non permette di cifrarla la connessione viene rifiutata.
+
+Con la cifratura o con un nome utente servono i certificati, nella cartella `pki` accanto ai dati:
+
+1. Alla prima connessione il programma crea il proprio certificato, `pki/own/cert.der`. Va reso attendibile sul PLC. `pki/own/key.der` è la chiave privata e non va condivisa.
+2. Il certificato del PLC viene rifiutato e salvato in `pki/rejected`. Dopo averne verificato l'impronta, spostarlo in `pki/trusted`: il tentativo successivo riesce senza riavviare.
+3. Se il certificato del PLC è firmato da un'autorità, mettere quello dell'autorità in `pki/trusted`, le eventuali autorità intermedie in `pki/issuers` e le liste di revoca in `pki/crl`.
+
+Per i dettagli di una connessione non riuscita impostare `"logging": { "level": "debug" }`.
+
+### Limiti
+
+- Provato solo contro un server di test locale basato sulla stessa libreria (open62541), non contro un PLC fisico né contro server di altri produttori.
+- I valori sono letti a intervalli (`acquisition.pollIntervalMs`), senza sottoscrizioni OPC UA. Allarmi più brevi dell'intervallo possono sfuggire.
+- Gli eventi "Alarms & Conditions" di OPC UA non sono letti.
+- Il server deve permettere la richiesta degli endpoint senza cifratura, come previsto normalmente.
+
 ## Aggiungere una sorgente
 
-Implementare `IDataProvider` (`connect`, `disconnect`, `read`) e restituirla in `Application::createProvider`, oppure passare una `LiveProviderFactory` al costruttore di `Application`. Per OPC UA la libreria indicata è open62541. Database, calcoli e interfaccia non cambiano.
+Implementare `IDataProvider` (`connect`, `disconnect`, `read`) e restituirla in `Application::createProvider`, oppure passare una `LiveProviderFactory` al costruttore di `Application`. Database, calcoli e interfaccia non cambiano.

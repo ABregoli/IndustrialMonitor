@@ -1,9 +1,12 @@
 #include "core/Application.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 
+#include "communication/CompositeDataProvider.h"
 #include "communication/ModbusDataProvider.h"
+#include "communication/OpcUaDataProvider.h"
 #include "core/Path.h"
 #include "core/Time.h"
 #include "logging/Log.h"
@@ -82,8 +85,34 @@ std::unique_ptr<IDataProvider> Application::createProvider(const AppConfig& c) {
         return p;
     }
     if (liveFactory_) return liveFactory_(c);
-    if (c.liveProtocol == "modbus_tcp") return std::make_unique<ModbusDataProvider>(c.machines, c.liveTimeoutMs);
-    throw std::runtime_error("protocollo LIVE non supportato: " + c.liveProtocol);
+    return createLiveProvider(c);
+}
+
+std::unique_ptr<IDataProvider> Application::createLiveProvider(const AppConfig& c) const {
+    std::vector<MachineConfig> modbus, opcua;
+    for (const auto& m : c.machines) (c.protocolOf(m) == "opc_ua" ? opcua : modbus).push_back(m);
+
+    std::vector<std::unique_ptr<IDataProvider>> providers;
+    if (!modbus.empty()) providers.push_back(std::make_unique<ModbusDataProvider>(std::move(modbus), c.liveTimeoutMs));
+    if (!opcua.empty()) {
+        OpcUaClient::Options o;
+        o.timeoutMs = c.liveTimeoutMs;
+        o.securityMode = c.opcua.securityMode;
+        o.securityPolicy = c.opcua.securityPolicy;
+        o.pkiDirectory = pathToUtf8(pathFromUtf8(baseDirectory_) / pathFromUtf8(c.opcua.pkiPath));
+        o.username = c.opcua.username;
+        if (!o.username.empty()) {
+            char* password = nullptr;
+            std::size_t size = 0;
+            if (_dupenv_s(&password, &size, c.opcua.passwordVariable.c_str()) != 0 || !password)
+                throw std::runtime_error("OPC UA: password assente, impostare la variabile d'ambiente " + c.opcua.passwordVariable);
+            o.password = password;
+            std::free(password);
+        }
+        providers.push_back(std::make_unique<OpcUaDataProvider>(std::move(opcua), std::move(o)));
+    }
+    if (providers.size() == 1) return std::move(providers.front());
+    return std::make_unique<CompositeDataProvider>(std::move(providers));
 }
 
 void Application::startPipeline() {
@@ -182,7 +211,7 @@ void Application::stopPipeline() {
 
 void Application::processingLoop() {
     const RunMode mode = config()->mode;
-    const std::string source = mode == RunMode::Simulation ? "Simulatore" : config()->liveProtocol == "modbus_tcp" ? "Modbus TCP" : config()->liveProtocol;
+    const std::string source = mode == RunMode::Simulation ? "Simulatore" : config()->liveSourceName();
     while (auto snapshot = queue_->pop()) {
         try {
             processor_->process(*snapshot);

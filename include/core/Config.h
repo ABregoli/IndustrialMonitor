@@ -27,6 +27,15 @@ struct SimulationSettings {
     double scrapRateMultiplier = 1.0;
 };
 
+// Connessione ai server OPC UA, comune a tutte le macchine.
+struct OpcUaSettings {
+    std::string securityMode = "None";  // None, Sign, SignAndEncrypt
+    std::string securityPolicy = "Basic256Sha256";
+    std::string username;               // vuoto = accesso anonimo
+    std::string passwordVariable = "IM_OPCUA_PASSWORD";  // variabile d'ambiente: la password non sta nei file
+    std::string pkiPath = "pki";        // certificati, relativo alla cartella dei dati
+};
+
 struct AppConfig {
     std::string directory;  // cartella di origine, UTF-8
 
@@ -52,6 +61,7 @@ struct AppConfig {
 
     std::string liveProtocol = "modbus_tcp";
     int liveTimeoutMs = 1500;
+    OpcUaSettings opcua;
 
     SimulationSettings simulation;
     std::vector<ScenarioConfig> scenarios;
@@ -65,6 +75,8 @@ struct AppConfig {
     const LineConfig* line(int id) const;
     const ShiftConfig* shift(int id) const;
     const OperatorConfig* operatorById(int id) const;
+    const std::string& protocolOf(const MachineConfig& m) const { return m.protocol.empty() ? liveProtocol : m.protocol; }
+    std::string liveSourceName() const;      // "Modbus TCP", "OPC UA" o entrambi
     std::string machineLabel(int id) const;  // "M01 Pressa 250T"
 
     // Macchine usate dal simulatore: applica machineCount, generando

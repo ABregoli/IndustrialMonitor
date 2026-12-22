@@ -34,5 +34,9 @@
     "stopDurationMultiplier": 1.0,
     "scrapRateMultiplier": 1.0
   },
-  "live": { "protocol": "modbus_tcp", "timeoutMs": 1500 }
+  "live": {
+    "protocol": "modbus_tcp",
+    "timeoutMs": 1500,
+    "opcua": { "securityMode": "None", "securityPolicy": "Basic256Sha256", "username": "", "passwordVariable": "IM_OPCUA_PASSWORD", "pkiPath": "pki" }
+  }
 }

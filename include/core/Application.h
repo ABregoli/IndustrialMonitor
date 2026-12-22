@@ -23,7 +23,7 @@ namespace im {
 // callback vengono eseguite nel thread GUI tramite IUiDispatcher.
 class Application {
 public:
-    // Consente di sostituire la sorgente LIVE (OPC UA, test) senza toccare il resto.
+    // Consente di sostituire la sorgente LIVE (altri protocolli, test) senza toccare il resto.
     using LiveProviderFactory = std::function<std::unique_ptr<IDataProvider>(const AppConfig&)>;
 
     Application(AppConfig config, std::string baseDirectory, IUiDispatcher& ui, LiveProviderFactory liveFactory = {});
@@ -66,6 +66,7 @@ private:
     void updateBase(const std::function<void(AppConfig&)>& change);
     Repository& reader();
     std::unique_ptr<IDataProvider> createProvider(const AppConfig& c);
+    std::unique_ptr<IDataProvider> createLiveProvider(const AppConfig& c) const;
     static const ScenarioConfig& scenarioOf(const AppConfig& c);
 
     std::string baseDirectory_;

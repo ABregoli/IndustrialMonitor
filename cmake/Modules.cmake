@@ -34,7 +34,8 @@ target_include_directories(im_database PRIVATE "${CMAKE_BINARY_DIR}/generated")
 
 im_module(communication
   SOURCES src/communication/AcquisitionService.cpp src/communication/ModbusTcpClient.cpp src/communication/ModbusDataProvider.cpp
-  PUBLIC im::core PRIVATE ws2_32)
+          src/communication/OpcUaClient.cpp src/communication/OpcUaDataProvider.cpp src/communication/CompositeDataProvider.cpp
+  PUBLIC im::core PRIVATE ws2_32 open62541::open62541)
 im_module(simulator
   SOURCES src/simulator/SimulationEngine.cpp src/simulator/SimulatorDataProvider.cpp
   PUBLIC im::core im::communication)

@@ -6,7 +6,7 @@ Applicazione desktop per Windows 10/11 che monitora la produzione di uno stabili
 
 ## Avvio rapido
 
-Servono Visual Studio 2022 (carico di lavoro "Sviluppo di applicazioni desktop con C++"), CMake 3.25 o successivo e Git. Le librerie vengono scaricate da CMake alla prima configurazione.
+Servono Visual Studio 2022 (carico di lavoro "Sviluppo di applicazioni desktop con C++"), CMake 3.25 o successivo, Git e Python 3 (usato solo durante la compilazione, per la libreria OPC UA). Le librerie vengono scaricate da CMake alla prima configurazione.
 
 ```powershell
 git clone https://github.com/ABregoli/IndustrialMonitor.git
@@ -48,7 +48,7 @@ Tutti i grafici hanno zoom con rotella o rettangolo, scorrimento, tooltip, legen
 
 ## Dati reali
 
-La modalità LIVE legge i PLC via **Modbus TCP**, con la [mappa registri documentata](docs/COMUNICAZIONE.md). Altre sorgenti si aggiungono implementando `IDataProvider`. OPC UA **non è incluso** in questa versione.
+La modalità LIVE legge i PLC via **Modbus TCP** e **OPC UA**, anche insieme nello stesso stabilimento. Mappa registri, nodi e certificati sono in [Comunicazione e PLC](docs/COMUNICAZIONE.md). Entrambi i protocolli sono stati provati contro server di test, non ancora contro PLC fisici. Altre sorgenti si aggiungono implementando `IDataProvider`.
 
 ## Documentazione
 

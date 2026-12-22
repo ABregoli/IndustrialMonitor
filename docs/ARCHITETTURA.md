@@ -58,7 +58,7 @@ flowchart TD
 | `oee` | formula OEE, perdite, calendario turni |
 | `machines`, `production`, `alarms` | transizioni di stato, conteggi, ciclo di vita e statistiche degli allarmi |
 | `database` | SQLite, migrazioni, query, scrittore |
-| `communication` | `IDataProvider`, servizio di acquisizione, Modbus TCP |
+| `communication` | `IDataProvider`, servizio di acquisizione, Modbus TCP, OPC UA, unione di più sorgenti (`CompositeDataProvider`) |
 | `simulator` | modello stocastico riproducibile |
 | `analytics` | aggregazioni per periodo e filtro, priorità di intervento |
 | `export` | PDF e CSV |
@@ -80,6 +80,8 @@ Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTarget
 | SQLite | 3.55.0 | nessun server, WAL per letture e scritture concorrenti |
 | nlohmann/json | 3.12.0 | configurazione leggibile, errori con posizione |
 | spdlog | 1.17.0 | log asincrono con rotazione |
+| open62541 | 1.5.11 | OPC UA, indicata nella specifica; collegata staticamente. Per compilarla serve Python 3 |
+| mbedTLS | 3.6.8 | firma e cifratura per open62541, versione a supporto esteso |
 | GoogleTest | 1.18.0 | test; integrato con CTest |
 
 **Grafici: widget FLTK propri invece di ImPlot.** ImPlot richiede Dear ImGui, un contesto OpenGL e un ciclo di ridisegno continuo dentro FLTK: due sistemi di input e di font, consumo costante e rischio sulle macchine con driver limitati. I widget propri ridisegnano solo quando serve.
@@ -87,6 +89,8 @@ Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTarget
 **PDF: scrittore interno.** Tabelle e barre vettoriali non giustificano una dipendenza aggiuntiva.
 
 **Modbus: client interno** basato su WinSock, limitato alla lettura di holding register.
+
+**OPC UA: letture periodiche, non sottoscrizioni.** Il servizio di acquisizione interroga già le sorgenti a cadenza fissa: le letture usano lo stesso percorso di Modbus. Le intestazioni di open62541 sono incluse solo in `OpcUaClient.cpp`.
 
 ## 4. Struttura CMake
 
@@ -115,8 +119,8 @@ Le undici fasi e l'ordine effettivamente seguito sono in [FASI.md](FASI.md).
 
 ### Limiti noti
 
-- OPC UA non è implementato. Un protocollo sconosciuto nella configurazione produce un errore esplicito.
-- Il client Modbus è stato provato contro un server di test locale, non contro un PLC fisico.
+- I client Modbus e OPC UA sono stati provati contro server di test locali, non contro PLC fisici.
+- Le impostazioni di sicurezza OPC UA sono comuni a tutti i server.
 - Il riconoscimento degli allarmi è registrato nell'applicazione e non viene scritto nel PLC.
 - All'arresto gli allarmi e gli stati aperti vengono chiusi: il tempo a programma spento è "dato mancante", non fermo.
 - Non ci sono utenti e permessi: l'operatore si sceglie da un elenco.

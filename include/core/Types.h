@@ -2,6 +2,7 @@
 // Tipi di dominio condivisi da tutti i moduli. Nessuna dipendenza da GUI o database.
 #include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -58,6 +59,24 @@ struct ModbusMapping {
     std::uint16_t baseRegister = 0;
 };
 
+// Nodo booleano o numerico associato a un codice di allarme. Con code = 0 e' il
+// nodo stesso a contenere il codice (o un vettore di codici) attivo.
+struct OpcUaAlarmNode {
+    std::string node;
+    int code = 0;
+};
+
+// Identificatori dei nodi nel formato "ns=2;s=Nome" o "nsu=uri;s=Nome";
+// stringa vuota = dato non disponibile sul server.
+struct OpcUaMapping {
+    std::string endpointUrl;
+    std::string status, reason;
+    std::string total, good, scrap;
+    std::string speed, cycle;
+    std::vector<OpcUaAlarmNode> alarms;
+    std::map<int, MachineStatus> statusMap;  // vuota = codifica di MachineStatus
+};
+
 struct MachineConfig {
     int id = 0;
     std::string code;
@@ -67,7 +86,9 @@ struct MachineConfig {
     int shiftTarget = 0;  // pezzi per turno
     OeeParameters oee;
     SimulationProfile simulation;
+    std::string protocol;  // vuoto = protocollo predefinito di application.json
     ModbusMapping modbus;
+    OpcUaMapping opcua;
 };
 
 struct LineConfig {

@@ -41,6 +41,25 @@ AlarmSeverity parseSeverity(const std::string& s, const std::string& file) {
     fail(file, "gravita' '" + s + "'");
 }
 
+MachineStatus parseStatus(const std::string& s, const std::string& file) {
+    for (int i = 0; i < kStatusCount; ++i)
+        if (toString(static_cast<MachineStatus>(i)) == s) return static_cast<MachineStatus>(i);
+    fail(file, "stato '" + s + "'");
+}
+
+void requireOneOf(const std::string& v, std::initializer_list<const char*> allowed, const std::string& file, const std::string& field) {
+    std::string list;
+    for (const char* a : allowed) {
+        if (v == a) return;
+        list += (list.empty() ? "" : ", ") + std::string(a);
+    }
+    fail(file, field + " '" + v + "': valori ammessi " + list);
+}
+
+void requireProtocol(const std::string& p, const std::string& file, const std::string& field) {
+    requireOneOf(p, {"modbus_tcp", "opc_ua"}, file, field);
+}
+
 void requireRange(double v, double lo, double hi, const std::string& file, const std::string& field) {
     if (!(v >= lo && v <= hi)) fail(file, field + " fuori intervallo");
 }
@@ -124,8 +143,17 @@ void loadApplication(AppConfig& c, const json& j) {
 
     const json live = j.value("live", empty);
     c.liveProtocol = live.value("protocol", c.liveProtocol);
+    requireProtocol(c.liveProtocol, f, "live.protocol");
     c.liveTimeoutMs = live.value("timeoutMs", c.liveTimeoutMs);
     requireRange(c.liveTimeoutMs, 50, 60000, f, "live.timeoutMs");
+    const json ua = live.value("opcua", empty);
+    c.opcua.securityMode = ua.value("securityMode", c.opcua.securityMode);
+    c.opcua.securityPolicy = ua.value("securityPolicy", c.opcua.securityPolicy);
+    c.opcua.username = ua.value("username", c.opcua.username);
+    c.opcua.passwordVariable = ua.value("passwordVariable", c.opcua.passwordVariable);
+    c.opcua.pkiPath = ua.value("pkiPath", c.opcua.pkiPath);
+    requireOneOf(c.opcua.securityMode, {"None", "Sign", "SignAndEncrypt"}, f, "live.opcua.securityMode");
+    requireOneOf(c.opcua.securityPolicy, {"Basic256Sha256", "Aes128_Sha256_RsaOaep", "Aes256_Sha256_RsaPss"}, f, "live.opcua.securityPolicy");
 
     const json s = j.value("simulation", empty);
     auto& sim = c.simulation;
@@ -172,6 +200,31 @@ void loadApplication(AppConfig& c, const json& j) {
     requireUnique(c.operators, f);
 }
 
+OpcUaMapping parseOpcUa(const json& x, const std::string& code) {
+    const std::string f = "machines.json";
+    OpcUaMapping o;
+    o.endpointUrl = x.value("endpointUrl", "");
+    const json nodes = x.value("nodes", json::object());
+    o.status = nodes.value("status", "");
+    o.reason = nodes.value("reason", "");
+    o.total = nodes.value("total", "");
+    o.good = nodes.value("good", "");
+    o.scrap = nodes.value("scrap", "");
+    o.speed = nodes.value("speed", "");
+    o.cycle = nodes.value("cycle", "");
+    for (const auto& a : x.value("alarms", json::array())) {
+        o.alarms.push_back({a.at("node"), a.value("code", 0)});
+        if (o.alarms.back().code < 0) fail(f, code + ".opcua.alarms: codice negativo");
+    }
+    const json states = x.value("statusMap", json::object());
+    for (const auto& [key, value] : states.items()) {
+        int raw = 0, used = 0;
+        if (sscanf_s(key.c_str(), "%d%n", &raw, &used) != 1 || used != static_cast<int>(key.size())) fail(f, code + ".opcua.statusMap: '" + key + "' non e' un numero intero");
+        o.statusMap[raw] = parseStatus(value, f);
+    }
+    return o;
+}
+
 MachineConfig parseMachine(const json& x) {
     const std::string f = "machines.json";
     MachineConfig m;
@@ -211,6 +264,9 @@ MachineConfig parseMachine(const json& x) {
         m.modbus.unitId = b->value("unitId", m.modbus.unitId);
         m.modbus.baseRegister = b->value("baseRegister", m.modbus.baseRegister);
     }
+    m.protocol = x.value("protocol", "");
+    if (!m.protocol.empty()) requireProtocol(m.protocol, f, m.code + ".protocol");
+    if (const auto u = x.find("opcua"); u != x.end()) m.opcua = parseOpcUa(*u, m.code);
     return m;
 }
 
@@ -228,6 +284,12 @@ const MachineConfig* AppConfig::machine(int id) const { return findById(machines
 const LineConfig* AppConfig::line(int id) const { return findById(lines, id); }
 const ShiftConfig* AppConfig::shift(int id) const { return findById(shifts, id); }
 const OperatorConfig* AppConfig::operatorById(int id) const { return findById(operators, id); }
+
+std::string AppConfig::liveSourceName() const {
+    const auto uses = [this](const char* p) { return std::any_of(machines.begin(), machines.end(), [&](const auto& m) { return protocolOf(m) == p; }); };
+    const bool hasModbus = uses("modbus_tcp"), hasOpcUa = uses("opc_ua");
+    return hasModbus && hasOpcUa ? "Modbus + OPC UA" : hasOpcUa ? "OPC UA" : "Modbus TCP";
+}
 
 std::string AppConfig::machineLabel(int id) const {
     const auto* m = machine(id);

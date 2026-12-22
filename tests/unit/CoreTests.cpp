@@ -55,6 +55,37 @@ TEST(Config, RejectsOutOfRangeValues) {
     EXPECT_THROW(loadConfig(d.str()), std::runtime_error);
 }
 
+TEST(Config, OpcUaMachineAlongsideModbus) {
+    test::TempDir d;
+    copyConfig(d);
+    replaceIn(d.file("machines.json"), "\"code\": \"M02\",", R"("code": "M02", "protocol": "opc_ua", "opcua": {
+        "endpointUrl": "opc.tcp://10.0.0.5:4840",
+        "nodes": { "status": "ns=2;s=Stato", "good": "ns=2;s=Buoni", "scrap": "ns=2;s=Scarti" },
+        "alarms": [ { "node": "ns=2;s=Codici" }, { "node": "ns=2;s=Riparo", "code": 107 } ],
+        "statusMap": { "1": "RUNNING", "2": "STOPPED" } },)");
+    const auto c = loadConfig(d.str());
+    EXPECT_EQ(c.protocolOf(c.machines[0]), "modbus_tcp");
+    EXPECT_EQ(c.protocolOf(c.machines[1]), "opc_ua");
+    EXPECT_EQ(c.liveSourceName(), "Modbus + OPC UA");
+    const auto& o = c.machines[1].opcua;
+    EXPECT_EQ(o.endpointUrl, "opc.tcp://10.0.0.5:4840");
+    EXPECT_EQ(o.good, "ns=2;s=Buoni");
+    EXPECT_TRUE(o.total.empty());
+    ASSERT_EQ(o.alarms.size(), 2u);
+    EXPECT_EQ(o.alarms[0].code, 0);
+    EXPECT_EQ(o.alarms[1].code, 107);
+    EXPECT_EQ(o.statusMap.at(2), MachineStatus::Stopped);
+}
+
+TEST(Config, RejectsUnknownProtocolAndSecurity) {
+    for (const auto& [from, to] : {std::pair{"\"modbus_tcp\"", "\"profinet\""}, std::pair{"\"securityMode\": \"None\"", "\"securityMode\": \"Basso\""}}) {
+        test::TempDir d;
+        copyConfig(d);
+        replaceIn(d.file("application.json"), from, to);
+        EXPECT_THROW(loadConfig(d.str()), std::runtime_error) << to;
+    }
+}
+
 TEST(Config, UserSettingsRoundTrip) {
     test::TempDir d;
     copyConfig(d);

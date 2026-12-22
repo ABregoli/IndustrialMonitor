@@ -66,7 +66,7 @@ void SettingsPage::load() {
     simulation_->setOn(c->mode == RunMode::Simulation);
     live_->setOn(c->mode == RunMode::Live);
     modeText_->set(c->mode == RunMode::Simulation ? "Dati generati dal simulatore integrato, salvati in simulation.db."
-                                                  : "Dati letti dai PLC via Modbus TCP secondo machines.json, salvati in live.db.");
+                                                  : "Dati letti dai PLC via " + c->liveSourceName() + " secondo machines.json, salvati in live.db.");
     databaseText_->set(ctx_.app.databasePath(c->mode) + "\nConservazione dei dati: " + std::to_string(c->retentionDays) + " giorni");
 }
 

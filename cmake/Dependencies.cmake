@@ -50,6 +50,39 @@ endif()
 add_library(im::sqlite3 ALIAS sqlite3_lib)
 set_target_properties(sqlite3_lib PROPERTIES FOLDER "ThirdParty")
 
+# --- mbedTLS e open62541 (OPC UA) -------------------------------------------
+# mbedTLS fornisce firma e cifratura; open62541 genera parte del codice con Python 3.
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(MSVC_STATIC_RUNTIME ON CACHE BOOL "" FORCE)
+# open62541 esporta i propri target e pretende che lo facciano anche le sue dipendenze.
+set(DISABLE_PACKAGE_CONFIG_AND_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(mbedtls
+  URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+  URL_HASH SHA256=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+  SYSTEM)
+FetchContent_MakeAvailable(mbedtls)
+
+# Le variabili di FindMbedTLS indicano i target appena creati.
+set(MBEDTLS_INCLUDE_DIRS "${mbedtls_SOURCE_DIR}/include" CACHE PATH "" FORCE)
+set(MBEDTLS_LIBRARY mbedtls CACHE STRING "" FORCE)
+set(MBEDX509_LIBRARY mbedx509 CACHE STRING "" FORCE)
+set(MBEDCRYPTO_LIBRARY mbedcrypto CACHE STRING "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(UA_ENABLE_ENCRYPTION "MBEDTLS" CACHE STRING "" FORCE)
+# DISCOVERY resta attiva: senza, open62541 non compila il client.
+foreach(option PUBSUB HISTORIZING JSON_ENCODING XML_ENCODING DIAGNOSTICS SUBSCRIPTIONS_EVENTS)
+  set(UA_ENABLE_${option} OFF CACHE BOOL "" FORCE)
+endforeach()
+FetchContent_Declare(open62541
+  GIT_REPOSITORY https://github.com/open62541/open62541.git
+  GIT_TAG v1.5.11
+  GIT_SHALLOW TRUE
+  GIT_SUBMODULES ""
+  SYSTEM)
+FetchContent_MakeAvailable(open62541)
+
 # --- GoogleTest -------------------------------------------------------------
 if(IM_BUILD_TESTS)
   set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
