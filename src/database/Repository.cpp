@@ -59,7 +59,7 @@ OeeSums readSums(const Statement& st, int i) {
 }
 
 constexpr const char* kAlarmColumns =
-    "id,machine_id,code,description,category,severity,causes_stop,shift_id,ts_start,ts_ack,ts_end,operator_id";
+    "id,machine_id,code,description,category,severity,causes_stop,shift_id,ts_start,ts_ack,ts_end,operator_id,cause_id,sequence";
 
 AlarmEvent readAlarm(const Statement& st) {
     AlarmEvent e;
@@ -75,6 +75,8 @@ AlarmEvent readAlarm(const Statement& st) {
     e.ack = st.optionalInt64(9);
     e.end = st.optionalInt64(10);
     e.operatorId = st.isNull(11) ? 0 : st.integer(11);
+    e.causeId = st.int64(12);
+    e.sequence = st.integer(13);
     return e;
 }
 }  // namespace
@@ -152,13 +154,14 @@ void Repository::upsertState(const StateRecord& r) {
 void Repository::upsertAlarm(const AlarmEvent& e) {
     if (!cached_->upsertAlarm)
         cached_->upsertAlarm.emplace(db_.prepare(
-            "INSERT INTO AlarmEvents(id,machine_id,code,description,category,severity,causes_stop,shift_id,ts_start,ts_ack,ts_end,operator_id) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET ts_ack=excluded.ts_ack,ts_end=excluded.ts_end,operator_id=excluded.operator_id"));
+            "INSERT INTO AlarmEvents(id,machine_id,code,description,category,severity,causes_stop,shift_id,ts_start,ts_ack,ts_end,operator_id,cause_id,sequence) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET ts_ack=excluded.ts_ack,ts_end=excluded.ts_end,operator_id=excluded.operator_id"));
     auto& st = *cached_->upsertAlarm;
     st.bind(1, e.id).bind(2, e.machineId).bind(3, e.code).bind(4, e.description).bind(5, e.category)
         .bind(6, static_cast<int>(e.severity)).bind(7, e.causesStop ? 1 : 0).bind(8, e.shiftId).bind(9, e.start)
         .bind(10, e.ack).bind(11, e.end);
     if (e.operatorId) st.bind(12, e.operatorId); else st.bindNull(12);
+    st.bind(13, e.causeId).bind(14, e.sequence);
     st.execute();
 }
 
@@ -230,7 +233,7 @@ std::vector<StateRecord> Repository::states(TimeMs from, TimeMs to) {
 
 std::vector<AlarmEvent> Repository::alarms(TimeMs from, TimeMs to, int shiftId) {
     auto st = db_.prepare(std::string("SELECT ") + kAlarmColumns +
-                          " FROM AlarmEvents WHERE ts_start>=?1 AND ts_start<?2 AND (?3=0 OR shift_id=?3) ORDER BY ts_start");
+                          " FROM AlarmEvents WHERE ts_start>=?1 AND ts_start<?2 AND (?3=0 OR shift_id=?3) ORDER BY ts_start,id");
     st.bind(1, from).bind(2, to).bind(3, shiftId);
     std::vector<AlarmEvent> out;
     while (st.step()) out.push_back(readAlarm(st));
@@ -245,6 +248,7 @@ AlarmPage Repository::alarmPage(const AlarmQuery& q, TimeMs now) {
         case 2: where += " AND ts_end IS NOT NULL"; break;
         default: break;
     }
+    if (q.causesOnly) where += " AND cause_id=0";
     if (!q.machineIds.empty()) {
         where += " AND machine_id IN (";
         for (std::size_t i = 0; i < q.machineIds.size(); ++i) where += (i ? "," : "") + std::to_string(q.machineIds[i]);
@@ -269,9 +273,11 @@ AlarmPage Repository::alarmPage(const AlarmQuery& q, TimeMs now) {
         bindWhere(st);
         if (st.step()) page.totalCount = st.integer(0);
     }
-    const char* order = "ts_start";
+    // Le catene restano unite e la causa precede le conseguenze, in ordine di arrivo.
+    const std::string chain = "CASE cause_id WHEN 0 THEN id ELSE cause_id END";
+    std::string order;
     switch (q.sort) {
-        case AlarmSort::Start: order = "ts_start"; break;
+        case AlarmSort::Start: order = chain; break;  // gli id seguono il tempo
         case AlarmSort::Machine: order = "(SELECT code FROM Machines m WHERE m.id=machine_id)"; break;
         case AlarmSort::Code: order = "code"; break;
         case AlarmSort::Description: order = "description"; break;
@@ -282,7 +288,7 @@ AlarmPage Repository::alarmPage(const AlarmQuery& q, TimeMs now) {
         case AlarmSort::Operator: order = "(SELECT name FROM Operators o WHERE o.id=operator_id)"; break;
     }
     auto st = db_.prepare(std::string("SELECT ") + kAlarmColumns + " FROM AlarmEvents" + where + " ORDER BY " + order +
-                          (q.descending ? " DESC" : " ASC") + ",id DESC LIMIT ?6 OFFSET ?7");
+                          (q.descending ? " DESC" : " ASC") + "," + chain + " DESC,sequence LIMIT ?6 OFFSET ?7");
     bindWhere(st);
     st.bind(6, q.limit).bind(7, q.offset);
     if (q.sort == AlarmSort::Duration) st.bind(8, now);

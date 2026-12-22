@@ -45,8 +45,9 @@ std::vector<Insight> buildInsights(const AnalyticsResult& r, const AppConfig& co
 
     // 2. Allarme che costa piu' tempo di fermo: recupero stimato dimezzandone la durata.
     const AlarmCodeStat* costly = nullptr;
+    const auto causes = alarmCauses(r.alarmEvents);
     for (const auto& a : r.alarms.byCode) {
-        const bool stops = std::any_of(r.alarmEvents.begin(), r.alarmEvents.end(), [&](const auto& e) { return e.code == a.code && e.causesStop; });
+        const bool stops = std::any_of(causes.begin(), causes.end(), [&](const auto& e) { return e.code == a.code && e.causesStop; });
         if (stops && (!costly || a.totalDurationS > costly->totalDurationS)) costly = &a;
     }
     if (costly) {

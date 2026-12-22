@@ -47,7 +47,7 @@ RemoteLogin remoteLogin(const ServerAddress& address, const std::string& knownFi
 
 // Lo stabilimento visto attraverso il server. Un solo thread usa il collegamento;
 // se cade viene ripristinato con il gettone della sessione.
-class RemotePlant : public PlantService, public UserService {
+class RemotePlant : public PlantService, public UserService, public DashboardStore {
 public:
     RemotePlant(RemoteSession session, AppConfig local, std::string baseDirectory, IUiDispatcher& ui);
     ~RemotePlant() override;
@@ -75,8 +75,10 @@ public:
     std::string databasePath(RunMode mode) const override;
 
     void requestUsers(ListCallback done) override;
-    void saveUser(const User& user, const std::string& password, DoneCallback done) override;
-    void changePassword(const std::string& current, const std::string& next, DoneCallback done) override;
+    void saveUser(const User& user, const std::string& password, UserService::DoneCallback done) override;
+    void changePassword(const std::string& current, const std::string& next, UserService::DoneCallback done) override;
+    void requestDashboard(std::function<void(std::string layout, const std::string& error)> done) override;
+    void saveDashboard(const std::string& layout, DashboardStore::DoneCallback done) override;
 
 private:
     template <typename... T> std::string call(wire::Message type, const T&... args);

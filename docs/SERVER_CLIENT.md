@@ -69,6 +69,7 @@ Voci di `config/application.json`:
 |---|:-:|:-:|:-:|
 | Consultare, esportare, creare report | sì | sì | sì |
 | Riconoscere allarmi (a proprio nome) | sì | sì | sì |
+| Personalizzare la propria Dashboard | sì | sì | sì |
 | Modalità, variabili PLC, simulatore, soglie, backup, collegamento | no | sì | sì |
 | Macchine, linee, allarmi, turni, operatori, dati generali | no | no | sì |
 | Gestire gli utenti | no | no | sì |

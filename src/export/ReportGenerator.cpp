@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
+#include <vector>
 
 #include "core/Time.h"
 #include "export/PdfWriter.h"
@@ -94,26 +96,32 @@ void buildShiftOrDaily(ReportDocument& d, bool daily, Repository& repo, const Ap
 
 void buildAlarms(ReportDocument& d, const AppConfig& c, const AnalyticsResult& a) {
     const auto& s = a.alarms;
-    d.kpis = {{"Allarmi", thousands(s.total)}, {"Attivi", thousands(s.active)}, {"Fermi causati", thousands(s.stopsCaused)},
+    d.kpis = {{"Cause", thousands(s.total)}, {"Conseguenze", thousands(s.consequences)}, {"Attivi", thousands(s.active)}, {"Fermi causati", thousands(s.stopsCaused)},
               {"MTTR", s.reliability.mttrS() ? timeutil::formatDuration(*s.reliability.mttrS()) : "N/D"},
               {"MTBF", s.reliability.mtbfS() ? timeutil::formatDuration(*s.reliability.mtbfS()) : "N/D"}};
-    ReportBarChart top{"Allarmi più frequenti", {}, 0};
-    ReportTable codes{"Riepilogo per codice", {{"Codice", .7}, {"Descrizione", 3.4}, {"Gravità", 1}, {"Eventi", .8, true}, {"Durata media", 1.1, true}, {"Durata totale", 1.1, true}, {"Ricorrente", .9}}, {}};
+    ReportBarChart top{"Allarmi più frequenti (solo cause)", {}, 0};
+    ReportTable codes{"Riepilogo per codice (solo cause)", {{"Codice", .7}, {"Descrizione", 3.4}, {"Gravità", 1}, {"Eventi", .8, true}, {"Durata media", 1.1, true}, {"Durata totale", 1.1, true}, {"Ricorrente", .9}}, {}};
     for (const auto& x : s.byCode) {
         if (top.bars.size() < 10) top.bars.push_back({std::to_string(x.code) + " " + x.description, static_cast<double>(x.count), thousands(x.count)});
         codes.rows.push_back({std::to_string(x.code), x.description, std::string(toString(x.severity)), count(x.count), minutes(x.meanDurationS), minutes(x.totalDurationS), std::string(x.recurring ? "Sì" : "No")});
     }
     d.charts.push_back(std::move(top));
     d.tables.push_back(std::move(codes));
-    ReportTable events{"Registro eventi", {{"Attivazione", 1.5}, {"Macchina", .8}, {"Codice", .6}, {"Descrizione", 2.8}, {"Gravità", .9}, {"Stato", 1}, {"Risoluzione", 1.5}, {"Durata", .8, true}, {"Operatore", 1.1}}, {}};
-    for (auto it = a.alarmEvents.rbegin(); it != a.alarmEvents.rend(); ++it) {
-        const auto* m = c.machine(it->machineId);
-        const auto* o = c.operatorById(it->operatorId);
-        events.rows.push_back({timeutil::format(it->start), m ? m->code : "", std::to_string(it->code), it->description, std::string(toString(it->severity)),
-                               std::string(toString(it->state())), it->end ? timeutil::format(*it->end) : "-",
-                               it->end ? minutes(static_cast<double>(*it->end - it->start) / 1000.0) : ReportCell("-"), o ? o->name : "-"});
+    // Una tabella per macchina: catene dalla piu' recente, ciascuna con la causa e poi le conseguenze in ordine di arrivo.
+    std::map<int, std::vector<const AlarmEvent*>> byMachine;
+    for (const auto& e : a.alarmEvents) byMachine[e.machineId].push_back(&e);
+    for (auto& [id, events] : byMachine) {
+        const auto chain = [](const AlarmEvent* e) { return e->isCause() ? e->id : e->causeId; };
+        std::stable_sort(events.begin(), events.end(), [&](const auto* x, const auto* y) { return chain(x) != chain(y) ? chain(x) > chain(y) : x->sequence < y->sequence; });
+        ReportTable t{"Registro eventi " + c.machineLabel(id), {{"Attivazione", 1.5}, {"Ordine", .7}, {"Codice", .6}, {"Descrizione", 2.8}, {"Gravità", .9}, {"Stato", 1}, {"Risoluzione", 1.5}, {"Durata", .8, true}, {"Operatore", 1.1}}, {}};
+        for (const auto* e : events) {
+            const auto* o = c.operatorById(e->operatorId);
+            t.rows.push_back({timeutil::format(e->start), e->isCause() ? std::string("Causa") : std::to_string(e->sequence) + "°", std::to_string(e->code), e->description, std::string(toString(e->severity)),
+                              std::string(toString(e->state())), e->end ? timeutil::format(*e->end) : "-",
+                              e->end ? minutes(static_cast<double>(*e->end - e->start) / 1000.0) : ReportCell("-"), o ? o->name : "-"});
+        }
+        d.tables.push_back(std::move(t));
     }
-    d.tables.push_back(std::move(events));
 }
 
 void buildStops(ReportDocument& d, const AppConfig& c, const AnalyticsResult& a) {

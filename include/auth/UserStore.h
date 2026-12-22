@@ -46,6 +46,10 @@ public:
     // e' superata (password cambiata, utente disattivato) e viene cancellata.
     void rejectedByServer(const std::string& username, const std::string& password);
 
+    // Dashboard dell'utente; vuota se non l'ha mai personalizzata.
+    std::string dashboard(const std::string& username);
+    void setDashboard(const std::string& username, const std::string& layout);
+
     std::string setting(const std::string& key);
     void setSetting(const std::string& key, const std::string& value);  // valore vuoto = cancella
 

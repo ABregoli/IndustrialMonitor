@@ -336,7 +336,7 @@ void RemotePlant::query(std::function<void(R, const std::string&)> done, Message
 
 void RemotePlant::requestUsers(ListCallback done) { query<std::vector<User>>(std::move(done), Message::Users); }
 
-void RemotePlant::saveUser(const User& user, const std::string& password, DoneCallback done) {
+void RemotePlant::saveUser(const User& user, const std::string& password, UserService::DoneCallback done) {
     net_.submit([this, user, password, done = std::move(done)] {
         std::string error;
         try {
@@ -348,11 +348,25 @@ void RemotePlant::saveUser(const User& user, const std::string& password, DoneCa
     });
 }
 
-void RemotePlant::changePassword(const std::string& current, const std::string& next, DoneCallback done) {
+void RemotePlant::changePassword(const std::string& current, const std::string& next, UserService::DoneCallback done) {
     net_.submit([this, current, next, done = std::move(done)] {
         std::string error;
         try {
             call(Message::ChangePassword, current, next);
+        } catch (const std::exception& e) {
+            error = e.what();
+        }
+        ui_.post([done, error] { done(error); });
+    });
+}
+
+void RemotePlant::requestDashboard(std::function<void(std::string, const std::string&)> done) { query<std::string>(std::move(done), Message::Dashboard); }
+
+void RemotePlant::saveDashboard(const std::string& layout, DashboardStore::DoneCallback done) {
+    net_.submit([this, layout, done = std::move(done)] {
+        std::string error;
+        try {
+            call(Message::SaveDashboard, layout);
         } catch (const std::exception& e) {
             error = e.what();
         }

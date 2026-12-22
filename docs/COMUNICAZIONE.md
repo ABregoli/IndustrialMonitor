@@ -19,6 +19,8 @@ Una variabile non visibile nell'elenco si può scrivere a mano nel campo sotto l
 
 Per provarla senza PLC, dopo la compilazione: `build\vs2022\tests\Release\opcua_demo_server.exe` avvia un PLC simulato su `opc.tcp://127.0.0.1:4840`, `eip_demo_server.exe` uno EtherNet/IP su `127.0.0.1`, `memory_demo_server.exe` uno Schneider e uno Siemens su `127.0.0.1`.
 
+Il primo allarme di un fermo è registrato come causa. Se più allarmi risultano già attivi nella stessa lettura, il loro ordine è quello dell'elenco delle variabili o del vettore dei codici: conviene mettere per primo il codice che il PLC segnala per primo, o usare un vettore riempito in ordine di arrivo.
+
 ## Passare a LIVE
 
 1. In `config/application.json`, `live.protocol` indica il protocollo predefinito: `modbus_tcp`, `opc_ua`, `ethernet_ip`, `schneider_modbus` oppure `siemens_s7`.

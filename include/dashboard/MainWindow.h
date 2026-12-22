@@ -13,7 +13,7 @@ public:
     MainWindow(PlantService& app, UserService* users, int w, int h);
 
     // Da chiamare a ogni accesso, prima di mostrare la finestra.
-    void setUser(const User& user, const std::string& location);
+    void setUser(const User& user, const std::string& location, DashboardStore& dashboards);
     // Vero se la finestra e' stata chiusa per cambiare utente; `reason` da mostrare all'accesso.
     bool loggedOut() const { return loggedOut_; }
     const std::string& logoutReason() const { return logoutReason_; }

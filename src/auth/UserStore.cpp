@@ -81,7 +81,7 @@ std::vector<OperatorConfig> toOperators(const std::vector<User>& users) {
 UserStore::UserStore(const std::string& path, int iterations) : db_(path, Database::Access::ReadWrite), iterations_(iterations) {
     int version = 0;
     if (auto st = db_.prepare("PRAGMA user_version"); st.step()) version = st.integer(0);
-    if (version > 1) throw DatabaseError("Il database utenti e' stato creato da una versione piu' recente del programma", 0);
+    if (version > 2) throw DatabaseError("Il database utenti e' stato creato da una versione piu' recente del programma", 0);
     if (version == 0)
         db_.transaction([&] {
             db_.exec(R"(
@@ -102,6 +102,8 @@ CREATE TABLE Users (
 CREATE TABLE Settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 PRAGMA user_version=1;)");
         });
+    if (version < 2)
+        db_.transaction([&] { db_.exec("ALTER TABLE Users ADD COLUMN dashboard TEXT NOT NULL DEFAULT ''; PRAGMA user_version=2;"); });
     decoy_ = derive("decoy");
 }
 
@@ -257,6 +259,20 @@ void UserStore::rejectedByServer(const std::string& username, const std::string&
     auto st = db_.prepare("DELETE FROM Users WHERE id=?");
     st.bind(1, id).execute();
     log::warn("auth", "chiave locale superata, cancellata utente={}", username);
+}
+
+std::string UserStore::dashboard(const std::string& username) {
+    std::lock_guard lock(mutex_);
+    auto st = db_.prepare("SELECT dashboard FROM Users WHERE username=?");
+    return st.bind(1, username).step() ? st.text(0) : std::string();
+}
+
+void UserStore::setDashboard(const std::string& username, const std::string& layout) {
+    if (layout.size() > 4096) throw std::invalid_argument("Disposizione della Dashboard troppo lunga");
+    std::lock_guard lock(mutex_);
+    auto st = db_.prepare("UPDATE Users SET dashboard=? WHERE username=? RETURNING id");
+    if (!st.bind(1, layout).bind(2, username).step()) throw std::invalid_argument("Utente inesistente");
+    st.reset();
 }
 
 std::string UserStore::setting(const std::string& key) {

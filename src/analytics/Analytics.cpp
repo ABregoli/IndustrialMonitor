@@ -81,12 +81,15 @@ AnalyticsResult compute(Repository& repo, const AppConfig& config, const ShiftCa
         const auto it = lineOf.find(e.machineId);
         if (it == lineOf.end()) continue;
         eventsByLine[it->second].push_back(e);
-        if (inLine(e.machineId) && e.causesStop && e.end) {
+        if (inScope(e.machineId)) r.alarmEvents.push_back(std::move(e));
+    }
+    for (const auto& [line, events] : eventsByLine) {
+        for (const auto& e : alarmCauses(events)) {
+            if (!inLine(e.machineId) || !e.causesStop || !e.end) continue;
             auto& m = r.reliabilityByMachine[e.machineId];
             ++m.failures;
             m.repairS += static_cast<double>(*e.end - e.start) / 1000.0;
         }
-        if (inScope(e.machineId)) r.alarmEvents.push_back(std::move(e));
     }
     for (const auto& [id, s] : r.byMachine) r.reliabilityByMachine[id].operatingS = s.operatingS;
     r.alarms = AlarmStatistics::compute(r.alarmEvents, r.total.operatingS, now);
@@ -102,7 +105,7 @@ AnalyticsResult compute(Repository& repo, const AppConfig& config, const ShiftCa
     std::map<int, std::map<TimeMs, ReliabilityStat>> rel;
     for (const auto& g : repo.groupedSums(r.from, r.to, relBucket, filter.shiftId, hourly))
         if (inScope(g.machineId)) rel[keyOf(g.machineId)][floorTo(g.bucket)].operatingS += g.sums.operatingS;
-    for (const auto& e : r.alarmEvents) {
+    for (const auto& e : alarmCauses(r.alarmEvents)) {
         if (!e.causesStop || !e.end) continue;
         auto& p = rel[keyOf(e.machineId)][floorTo(e.start)];
         ++p.failures;

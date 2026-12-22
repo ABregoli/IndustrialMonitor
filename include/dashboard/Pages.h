@@ -3,6 +3,7 @@
 #include <map>
 
 #include "communication/PlcDataProvider.h"
+#include "dashboard/DashboardLayout.h"
 #include "dashboard/Page.h"
 #include "dashboard/Presenter.h"
 
@@ -14,6 +15,13 @@ struct KpiRow {
     void create(Fl_Group& parent);
     void update(const AnalyticsResult& r, const AppConfig& c);
     std::vector<std::pair<Fl_Widget*, double>> items() const;
+};
+
+// OEE dell'ultima ora, del turno e dei periodi piu' lunghi.
+struct PeriodTiles {
+    std::array<ui::StatTile*, 6> tiles{};
+    void create(Fl_Group& parent);
+    void update(const AnalyticsResult& r, const AppConfig& c);
 };
 
 class MachineCard : public ui::CustomCard {
@@ -48,25 +56,84 @@ private:
     int rowHeight() const;
 };
 
+// Barra sopra un riquadro durante la personalizzazione. Si trascina dal titolo.
+class WidgetBar : public Fl_Group {
+public:
+    struct Actions {
+        std::function<void(int step)> move;
+        std::function<void(int units)> resize;
+        std::function<void()> remove;
+        std::function<void(bool released)> drag;
+    };
+    WidgetBar(const WidgetInfo& info, Actions actions);
+    void setUnits(int units) { width_->select(units); }
+    void setTarget(bool on) { if (on != target_) { target_ = on; redraw(); } }
+    void resize(int x, int y, int w, int h) override;
+    int handle(int event) override;
+    static constexpr int kHeight = 32;
+
+protected:
+    void draw() override;
+
+private:
+    const WidgetInfo& info_;
+    Actions actions_;
+    ui::CustomButton *back_, *forward_, *remove_;
+    ui::CustomChoice* width_;
+    bool target_ = false, dragging_ = false;
+};
+
+// Pagina composta da ogni utente con i riquadri di widgetCatalog().
 class DashboardPage : public Page {
 public:
     explicit DashboardPage(UiContext& ctx);
+    void load();  // disposizione dell'utente appena entrato
     void onSnapshot(const PlantSnapshot& s) override;
     void onAnalytics(const AnalyticsResult& r) override;
+
+    void edit();
+    void addWidget(std::string_view id);
+    void save();
+    void cancel();
+    const DashboardLayout& dashboardLayout() const { return layout_; }
+    bool editing() const { return editing_; }
 
 protected:
     int layoutContent(int x, int y, int w, int h) override;
 
 private:
+    // Creato la prima volta che serve, poi nascosto o mostrato.
+    struct Widget {
+        std::vector<Fl_Widget*> parts;
+        std::function<void(const AnalyticsResult&, const AppConfig&)> update;
+        WidgetBar* bar = nullptr;
+    };
+    Widget create(std::string_view id);
+    Widget& widget(const WidgetInfo& info);
+    void apply();  // dopo ogni modifica di layout_ o editing_
+    void drag(const WidgetInfo& info, bool released);
+    void rebuildMachines(const PlantSnapshot& s, const AppConfig& c);
+    void showTiles(const PlantSnapshot& s, const AppConfig& c);
+    void showActiveAlarms(const PlantSnapshot& s, const AppConfig& c);
+
+    DashboardLayout layout_ = DashboardLayout::standard(), saved_ = layout_;
+    bool editing_ = false, loaded_ = false;
+    int generation_ = 0;  // le risposte per un utente precedente si ignorano
+    std::map<std::string_view, Widget> widgets_;
+    struct Area { const WidgetInfo* widget; int x, y, w, h; };
+    std::vector<Area> areas_;  // posizioni sullo schermo, per il trascinamento
+
+    ui::Label *owner_, *hint_, *empty_;
+    ui::CustomButton *edit_, *add_, *reset_, *cancel_, *save_;
+    ui::CustomCard* panel_;
+    ui::CustomChoice* choice_;
+
     KpiRow kpi_;
+    PeriodTiles periods_;
     std::array<ui::StatTile*, 9> tiles_{};
-    std::vector<MachineCard*> machines_;
+    ui::CustomTable* alarms_ = nullptr;
     std::vector<int> machineIds_;
     std::shared_ptr<const AppConfig> config_;  // quella delle schede mostrate
-    charts::LineChart *trend_, *production_;
-    charts::BarChart* comparison_;
-    charts::PieChart* losses_;
-    InsightsCard* insights_;
 };
 
 class MachinesPage : public Page {
@@ -145,7 +212,7 @@ protected:
     int layoutContent(int x, int y, int w, int h) override;
 
 private:
-    std::array<ui::StatTile*, 6> periods_{};
+    PeriodTiles periods_;
     charts::LineChart *trend_, *production_;
     charts::BarChart *machines_, *lines_, *shifts_;
     charts::PieChart* losses_;
@@ -188,7 +255,7 @@ private:
 
     ui::CustomCard* card_;
     ui::CustomInput* search_;
-    ui::CustomChoice *severity_, *state_;
+    ui::CustomChoice *severity_, *state_, *role_;
     ui::CustomButton *acknowledge_, *previous_, *next_;
     ui::Label* counter_;
     ui::CustomTable* table_;

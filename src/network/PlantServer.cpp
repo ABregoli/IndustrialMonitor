@@ -359,6 +359,14 @@ std::string PlantServer::handle(Message type, Reader& in, const std::string& tok
             if (!error.empty()) throw std::runtime_error(error);
             return reply(Status::Ok);
         }
+        // Ognuno legge e modifica solo la propria: l'utente e' quello della sessione.
+        case Message::Dashboard: return reply(Status::Ok, users_.dashboard(user.username));
+        case Message::SaveDashboard: {
+            const auto layout = in.value<std::string>();
+            in.finish();
+            users_.setDashboard(user.username, layout);
+            return reply(Status::Ok);
+        }
         case Message::Login:
         case Message::Resume: break;
     }

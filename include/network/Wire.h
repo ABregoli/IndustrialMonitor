@@ -17,7 +17,7 @@
 
 namespace im::wire {
 
-inline constexpr int kProtocolVersion = 5;
+inline constexpr int kProtocolVersion = 6;
 
 enum class Message : std::uint8_t {
     Login, Resume,  // gli unici ammessi prima dell'accesso
@@ -26,6 +26,7 @@ enum class Message : std::uint8_t {
     Users, SaveUser, ChangePassword,
     Mappings, BrowsePlc, ReadPlc, SaveMapping,
     Setup, SaveSetup,
+    Dashboard, SaveDashboard,
 };
 enum class Status : std::uint8_t { Ok, Error, Rejected, Locked, SessionEnded, Incompatible };
 
@@ -117,7 +118,7 @@ template <typename A> void fields(A& a, AppConfig& v) {
 template <typename A> void fields(A& a, OeeSums& v) { a(v.plannedS, v.operatingS, v.stoppedS, v.alarmS, v.maintenanceS, v.offlineS, v.idealS, v.total, v.good, v.scrap, v.plannedCount); }
 template <typename A> void fields(A& a, OeeValue& v) { a(v.availability, v.performance, v.quality, v.oee); }
 template <typename A> void fields(A& a, StateRecord& v) { a(v.id, v.machineId, v.status, v.reason, v.start, v.end); }
-template <typename A> void fields(A& a, AlarmEvent& v) { a(v.id, v.machineId, v.code, v.description, v.category, v.severity, v.causesStop, v.shiftId, v.start, v.ack, v.end, v.operatorId); }
+template <typename A> void fields(A& a, AlarmEvent& v) { a(v.id, v.machineId, v.code, v.description, v.category, v.severity, v.causesStop, v.shiftId, v.start, v.ack, v.end, v.operatorId, v.causeId, v.sequence); }
 template <typename A> void fields(A& a, ShiftInstance& v) { a(v.shiftId, v.date, v.start, v.end); }
 template <typename A> void fields(A& a, MachineLive& v) { a(v.machineId, v.status, v.reason, v.statusSince, v.shift, v.oee, v.speedPpm, v.averageCycleSec, v.activeAlarms, v.unacknowledgedAlarms, v.worstSeverity); }
 template <typename A> void fields(A& a, PlantSnapshot& v) { a(v.ts, v.mode, v.connected, v.source, v.shift, v.machines, v.statusCounts, v.plantShift, v.activeAlarms); }
@@ -129,14 +130,14 @@ template <typename A> void fields(A& a, Insight& v) { a(v.title, v.detail, v.mac
 template <typename A> void fields(A& a, AlarmCodeStat& v) { a(v.code, v.description, v.category, v.severity, v.count, v.totalDurationS, v.meanDurationS, v.machines, v.recurring); }
 template <typename A> void fields(A& a, ReliabilityStat& v) { a(v.failures, v.repairS, v.operatingS); }
 template <typename A> void fields(A& a, AlarmStatistics& v) {
-    a(v.total, v.active, v.acknowledged, v.unacknowledged, v.resolved, v.stopsCaused, v.meanResolutionS, v.reliability, v.byCode, v.byMachine, v.bySeverity, v.byCategory, v.byShift, v.byHour, v.hourByMachine);
+    a(v.consequences, v.total, v.active, v.acknowledged, v.unacknowledged, v.resolved, v.stopsCaused, v.meanResolutionS, v.reliability, v.byCode, v.byMachine, v.bySeverity, v.byCategory, v.byShift, v.byHour, v.hourByMachine);
 }
 template <typename A> void fields(A& a, AnalyticsResult& v) {
     a(v.filter, v.from, v.to, v.bucketMs, v.scope, v.total, v.previousPeriod, v.currentShift, v.previousShift, v.lastHour, v.today, v.week, v.month, v.trend, v.byMachine, v.byLine, v.byShift,
       v.alarmEvents, v.alarms, v.alarmsByLine, v.reliabilityByMachine, v.reliabilityTrend, v.reliabilityTrendByMachine, v.states, v.stateSeconds, v.stopsByReason, v.stopsByMachine, v.stopsByLine,
       v.insights, v.computeMs);
 }
-template <typename A> void fields(A& a, AlarmQuery& v) { a(v.from, v.to, v.machineIds, v.shiftId, v.severity, v.state, v.text, v.sort, v.descending, v.limit, v.offset); }
+template <typename A> void fields(A& a, AlarmQuery& v) { a(v.from, v.to, v.machineIds, v.shiftId, v.severity, v.state, v.causesOnly, v.text, v.sort, v.descending, v.limit, v.offset); }
 template <typename A> void fields(A& a, AlarmPage& v) { a(v.events, v.totalCount); }
 template <typename A> void fields(A& a, PlcAlarmNode& v) { a(v.node, v.code); }
 template <typename A> void fields(A& a, PlcMapping& v) { a(v.endpointUrl, v.status, v.reason, v.total, v.good, v.scrap, v.speed, v.cycle, v.alarms, v.statusMap); }

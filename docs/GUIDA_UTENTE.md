@@ -10,6 +10,20 @@ La barra in alto vale per tutte le schermate: stabilimento, linea, macchina, tur
 
 Un clic su una macchina in un grafico la seleziona ovunque; un secondo clic la deseleziona. Un clic su una scheda della Dashboard apre il dettaglio.
 
+## Personalizzare la Dashboard
+
+Ogni utente compone la propria. Il pulsante **Personalizza**, in alto a destra nella Dashboard, apre la sezione di modifica:
+
+![Personalizza la Dashboard](images/dashboard_personalizza.png)
+
+- **Aggiungere**: scegliere un widget dall'elenco e premere "Aggiungi widget". Compare in cima. Sono 29: indicatori, schede, grafici di produzione, fermi e allarmi, tabella degli allarmi attivi.
+- **Spostare**: trascinare il titolo su un altro widget, oppure usare le frecce.
+- **Ridimensionare**: 1/3, 1/2, 2/3 o tutta la larghezza. Indicatori e schede occupano sempre tutta la riga; sulle finestre strette 1/3 diventa 1/2.
+- **Togli** rimuove il widget, **Disposizione iniziale** rimette quella di partenza.
+- Niente è definitivo finché non si preme **Salva**; **Annulla** torna all'ultima salvata.
+
+La disposizione è legata al nome utente. Con il server segue l'utente su ogni PC; se il server non risponde si usa l'ultima copia nota, e le modifiche fatte in quel momento restano solo sul PC fino al successivo accesso con il server.
+
 ## Grafici
 
 | Azione | Comando |
@@ -31,6 +45,8 @@ Verde da 85%, giallo da 65%, rosso sotto. Le soglie si cambiano in Impostazioni.
 ## Riconoscere un allarme
 
 Registro eventi: selezionare una riga "Non riconosciuto", premere Riconosci. L'allarme resta registrato a nome dell'utente collegato.
+
+La colonna Ordine distingue il primo allarme di un fermo ("Causa") da quelli arrivati dopo sulla stessa macchina (2°, 3°, ...), elencati subito sotto come diagnostica. Il filtro "Solo cause" nasconde le conseguenze; un clic su Macchina raggruppa per macchina. Le statistiche della pagina Allarmi contano solo le cause: [regole](CALCOLI.md#allarmi).
 
 ## Collegare le variabili di un PLC
 

@@ -58,4 +58,15 @@ public:
     virtual void changePassword(const std::string& current, const std::string& next, DoneCallback done) = 0;
 };
 
+// Dashboard composta dall'utente collegato (testo di DashboardLayout; vuoto = quella iniziale).
+class DashboardStore {
+public:
+    using DoneCallback = std::function<void(const std::string& error)>;
+    virtual ~DashboardStore() = default;
+    // Con un errore `layout` puo' comunque contenere l'ultima copia nota.
+    virtual void requestDashboard(std::function<void(std::string layout, const std::string& error)> done) = 0;
+    virtual void saveDashboard(const std::string& layout, DoneCallback done) = 0;
+    virtual std::string savedMessage() const { return "Dashboard salvata"; }
+};
+
 }  // namespace im

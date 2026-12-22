@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -10,6 +11,7 @@
 #include <thread>
 
 #include "../TestSupport.h"
+#include "auth/LocalUsers.h"
 #include "network/PlantServer.h"
 #include "network/SignIn.h"
 
@@ -442,4 +444,33 @@ TEST_F(NetworkTest, OnlyAdministratorsChangeThePlant) {
     EXPECT_EQ(error, "");
     EXPECT_TRUE(ui.waitUntil([&] { return c->config()->plantName == "Stabilimento Sud" && c->config()->machines.size() == 200; }));  // torna a tutti i client
     EXPECT_EQ(loadConfig(config.directory).machines.size(), 200u);
+}
+
+TEST_F(NetworkTest, DashboardFollowsTheUserAndSurvivesWithoutServer) {
+    const auto load = [&](DashboardStore& d) {
+        std::optional<std::pair<std::string, std::string>> r;
+        d.requestDashboard([&](std::string layout, const std::string& error) { r = {std::move(layout), error}; });
+        EXPECT_TRUE(ui.waitUntil([&] { return r.has_value(); }));
+        return r.value_or(std::pair<std::string, std::string>{});
+    };
+    cache->cache(op, "password-oper");
+    auto c = client("oper"), other = client("manut");
+    ASSERT_TRUE(c && other);
+    LocalDashboards mine(*cache, "oper", c.get(), "ok");
+    std::optional<std::string> saved;
+    mine.saveDashboard("1;trend:4", [&](const std::string& e) { saved = e; });
+    ASSERT_TRUE(ui.waitUntil([&] { return saved.has_value(); }));
+    EXPECT_EQ(*saved, "");
+    EXPECT_EQ(users->dashboard("oper"), "1;trend:4");
+    EXPECT_EQ(cache->dashboard("oper"), "1;trend:4");
+    EXPECT_EQ(load(*other).first, "");
+    users->setDashboard("oper", "1;kpi:6");  // modificata da un altro PC
+    EXPECT_EQ(load(mine).first, "1;kpi:6");
+    EXPECT_EQ(cache->dashboard("oper"), "1;kpi:6");
+    stopServer();
+    const auto offline = load(mine);
+    EXPECT_EQ(offline.first, "1;kpi:6");
+    EXPECT_NE(offline.second, "");
+    c->stop();
+    other->stop();
 }

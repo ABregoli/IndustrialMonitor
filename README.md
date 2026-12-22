@@ -39,7 +39,7 @@ cpack --config build\vs2022\CPackConfig.cmake -C Release -B dist
 
 | Schermata | Contenuto |
 |---|---|
-| Dashboard | KPI con target e confronti, stato dello stabilimento, schede macchina, andamenti, priorità di intervento |
+| Dashboard | KPI con target e confronti, stato dello stabilimento, schede macchina, andamenti, priorità di intervento. Ogni utente sceglie e dispone i propri widget |
 | Macchine | Tabella del turno, confronti e dettaglio della singola macchina con timeline di fermi e allarmi |
 | Linee | OEE aggregato, produzione, fermi e scarti per linea |
 | Analisi OEE | Valori attuale, turno, giorno, settimana, mese; storico; confronti per macchina, linea e turno |

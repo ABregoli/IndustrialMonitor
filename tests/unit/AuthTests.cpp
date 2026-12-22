@@ -120,6 +120,27 @@ TEST_F(AuthTest, ServerRejectionRemovesOnlyTheOutdatedKey) {
     EXPECT_EQ(store.login("admin", "password-admin").status, LoginStatus::Ok);
 }
 
+TEST_F(AuthTest, DashboardBelongsToTheUser) {
+    const auto user = store.save({0, "oper", "Carla", Role::Operator}, "password-2");
+    EXPECT_EQ(store.dashboard("oper"), "");
+    store.setDashboard("OPER", "1;kpi:6");
+    EXPECT_EQ(store.dashboard("oper"), "1;kpi:6");
+    EXPECT_EQ(store.dashboard("admin"), "");
+    auto renamed = user;
+    renamed.username = "carla";
+    store.save(renamed, "");
+    EXPECT_EQ(store.dashboard("carla"), "1;kpi:6");
+    EXPECT_THROW(store.setDashboard("nessuno", "1;"), std::invalid_argument);
+    EXPECT_THROW(store.setDashboard("carla", std::string(5000, 'x')), std::invalid_argument);
+}
+
+TEST_F(AuthTest, UsersOfAnOlderVersionAreKept) {
+    { Database db(dir.file("users.db"), Database::Access::ReadWrite); db.exec("ALTER TABLE Users DROP COLUMN dashboard; PRAGMA user_version=1;"); }
+    UserStore upgraded(dir.file("users.db"), kFast);
+    EXPECT_EQ(upgraded.login("admin", "password-admin").status, LoginStatus::Ok);
+    EXPECT_EQ(upgraded.dashboard("admin"), "");
+}
+
 TEST(Wire, RoundTripAndTruncation) {
     PlantSnapshot s;
     s.ts = 123456789;
