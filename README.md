@@ -21,6 +21,8 @@ In alternativa: in Visual Studio aprire `build\vs2022\IndustrialMonitor.sln` dop
 
 Al primo avvio si crea l'amministratore (nome utente e password a scelta), poi il programma parte in modalità SIMULATION con 10 macchine su 3 linee e genera 30 giorni di storico (un paio di secondi).
 
+Per aggiornare in seguito basta un doppio clic su `aggiorna.bat`: scarica l'ultima versione del `main` da GitHub e ricompila programma e server. Vanno chiusi prima; configurazione, database e utenti restano com'erano.
+
 Per creare uno ZIP da copiare su un altro PC (non serve installare altro, il runtime è incluso):
 
 ```powershell
