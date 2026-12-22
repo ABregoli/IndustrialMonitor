@@ -10,12 +10,13 @@
 
 namespace im::ui {
 
-enum class PageId { Dashboard, Machines, Lines, Oee, Alarms, Events, Reports, Settings };
-inline constexpr int kPageCount = 8;
+enum class PageId { Dashboard, Machines, Lines, Oee, Alarms, Events, Reports, Settings, Users };
+inline constexpr int kPageCount = 9;
 
 class CustomSidebar : public Fl_Widget {
 public:
-    CustomSidebar(std::function<void(PageId)> navigate);
+    CustomSidebar(std::function<void(PageId)> navigate, std::function<void()> logout);
+    void setUser(std::string name, std::string role, std::string location);
     void setActive(PageId id) { active_ = id; redraw(); }
     void setAlarmBadge(int count) { if (count != badge_) { badge_ = count; redraw(); } }
     int handle(int event) override;
@@ -25,8 +26,11 @@ protected:
     void draw() override;
 
 private:
-    int itemAt(int my) const;
+    int itemAt(int my) const;  // kLogout sul pulsante di uscita
+    static constexpr int kLogout = 100;
     std::function<void(PageId)> navigate_;
+    std::function<void()> logout_;
+    std::string user_, role_, location_;
     PageId active_ = PageId::Dashboard;
     int hot_ = -1, badge_ = 0;
 };

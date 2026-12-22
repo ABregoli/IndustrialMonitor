@@ -109,7 +109,7 @@ void CustomInput::setInvalid(bool invalid) {
 
 void CustomInput::draw() {
     Fl_Input::draw();
-    if (size() == 0 && Fl::focus() != this)
+    if (size() == 0)  // anche con il cursore nel campo: e' la sua unica etichetta
         draw::textIn(placeholder_, x() + 9, y(), w() - 18, h(), Theme::get().textMuted, Theme::get().sizeNormal, FL_ALIGN_LEFT);
 }
 

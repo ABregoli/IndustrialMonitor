@@ -10,7 +10,15 @@ namespace im::dashboard {
 
 class MainWindow : public Fl_Double_Window {
 public:
-    MainWindow(Application& app, int w, int h);
+    MainWindow(PlantService& app, UserService* users, int w, int h);
+
+    // Da chiamare a ogni accesso, prima di mostrare la finestra.
+    void setUser(const User& user, const std::string& location);
+    // Vero se la finestra e' stata chiusa per cambiare utente; `reason` da mostrare all'accesso.
+    bool loggedOut() const { return loggedOut_; }
+    const std::string& logoutReason() const { return logoutReason_; }
+    static constexpr int kMinWidth = 1280, kMinHeight = 700;
+
     ~MainWindow() override;
 
     void navigate(ui::PageId id);
@@ -31,7 +39,11 @@ private:
     void exportChart(charts::BaseChart& chart, charts::ExportKind kind);
     static void onTimer(void* self);
 
-    Application& app_;
+    void logout(const std::string& reason);
+
+    PlantService& app_;
+    bool loggedOut_ = false;
+    std::string logoutReason_;
     charts::FilterManager filters_;
     charts::ChartEngine charts_;
     UiContext context_;

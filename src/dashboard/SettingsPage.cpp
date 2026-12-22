@@ -44,6 +44,13 @@ SettingsPage::SettingsPage(UiContext& ctx) : Page(ctx) {
             ctx_.notify(error.empty() ? "Backup salvato in " + path : "Backup non riuscito: " + error, !error.empty());
         });
     }));
+
+    add(networkCard_ = new ui::CustomCard(0, 0, 100, 100, "Collegamento di questo PC"));
+    networkCard_->add(standalone_ = new ui::CustomButton(0, 0, 10, 32, "Autonomo", [this] { saveNetwork(false); }, ui::CustomButton::Kind::Toggle));
+    networkCard_->add(client_ = new ui::CustomButton(0, 0, 10, 32, "Client", [this] { saveNetwork(true); }, ui::CustomButton::Kind::Toggle));
+    networkCard_->add(server_ = new ui::CustomInput(0, 0, 10, 30, "Nome o indirizzo del server", {}));
+    networkCard_->add(port_ = new ui::CustomInput(0, 0, 10, 30, "Porta", {}));
+    networkCard_->add(networkText_ = new ui::Label("Autonomo: legge i PLC e conserva dati e utenti su questo PC. Client: riceve tutto dal server indicato.\nLa scelta vale dal prossimo avvio del programma."));
 }
 
 void SettingsPage::load() {
@@ -68,6 +75,34 @@ void SettingsPage::load() {
     modeText_->set(c->mode == RunMode::Simulation ? "Dati generati dal simulatore integrato, salvati in simulation.db."
                                                   : "Dati letti dai PLC via " + c->liveSourceName() + " secondo machines.json, salvati in live.db.");
     databaseText_->set(ctx_.app.databasePath(c->mode) + "\nConservazione dei dati: " + std::to_string(c->retentionDays) + " giorni");
+    if (!networkEdited_) {
+        standalone_->setOn(!c->network.client);
+        client_->setOn(c->network.client);
+        server_->value(c->network.server.c_str());
+        port_->value(std::to_string(c->network.port).c_str());
+    }
+    const bool allowed = ctx_.user.can(Permission::Configure);
+    for (Fl_Widget* o : std::initializer_list<Fl_Widget*>{simulation_, live_, applySim_, applyThresholds_, backup_, standalone_, client_, server_, port_, scenario_}) allowed ? o->activate() : o->deactivate();
+    for (auto& f : sim_) allowed ? f.input->activate() : f.input->deactivate();
+    for (auto& f : thresholds_) allowed ? f.input->activate() : f.input->deactivate();
+    if (!allowed) modeText_->set("Sola consultazione: le impostazioni si modificano con il ruolo Manutentore o Amministratore.");
+}
+
+void SettingsPage::saveNetwork(bool client) {
+    const auto c = ctx_.app.config();
+    NetworkSettings n = c->network;
+    n.client = client;
+    n.server = server_->value();
+    n.port = std::atoi(port_->value());
+    try {
+        saveNetworkSettings(c->directory, n);
+        networkEdited_ = true;
+        standalone_->setOn(!client);
+        client_->setOn(client);
+        ctx_.notify("Collegamento salvato: riavviare il programma per applicarlo", false);
+    } catch (const std::exception& e) {
+        ctx_.notify(e.what(), true);
+    }
 }
 
 void SettingsPage::onSnapshot(const PlantSnapshot& s) {
@@ -149,6 +184,14 @@ int SettingsPage::layoutContent(int x, int y, int w, int) {
     applyThresholds_->resize(thresholdCard_->contentX() + 214, thresholdCard_->contentY(), 110, 32);
     databaseText_->resize(databaseCard_->contentX(), databaseCard_->contentY(), databaseCard_->contentW(), 44);
     backup_->resize(databaseCard_->contentX(), databaseCard_->contentY() + 54, 130, 32);
+
+    y = row(x, y, width, 130, {{networkCard_, 1}});
+    const int nx = networkCard_->contentX(), ny = networkCard_->contentY();
+    server_->resize(nx, ny + 1, 260, 30);
+    port_->resize(nx + 268, ny + 1, 80, 30);
+    standalone_->resize(nx + 364, ny, 120, 32);
+    client_->resize(nx + 492, ny, 120, 32);
+    networkText_->resize(nx, ny + 38, networkCard_->contentW(), 40);
     return y;
 }
 

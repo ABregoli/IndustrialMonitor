@@ -184,7 +184,7 @@ private:
 
     ui::CustomCard* card_;
     ui::CustomInput* search_;
-    ui::CustomChoice *severity_, *state_, *operator_;
+    ui::CustomChoice *severity_, *state_;
     ui::CustomButton *acknowledge_, *previous_, *next_;
     ui::Label* counter_;
     ui::CustomTable* table_;
@@ -223,15 +223,42 @@ private:
     void load();
     void applySimulation();
     void applyThresholds();
+    void saveNetwork(bool client);
+    bool networkEdited_ = false;  // salvato ma non ancora attivo
     bool read(Field& f, double& out);
     void switchMode(RunMode mode);
 
-    ui::CustomCard *modeCard_, *simulationCard_, *thresholdCard_, *databaseCard_;
-    ui::CustomButton *simulation_, *live_, *applySim_, *applyThresholds_, *backup_;
+    ui::CustomCard *modeCard_, *simulationCard_, *thresholdCard_, *databaseCard_, *networkCard_;
+    ui::CustomButton *simulation_, *live_, *applySim_, *applyThresholds_, *backup_, *standalone_, *client_;
+    ui::CustomInput *server_, *port_;
     ui::CustomChoice* scenario_;
-    ui::Label *modeText_, *scenarioLabel_, *databaseText_;
+    ui::Label *modeText_, *scenarioLabel_, *databaseText_, *networkText_;
     std::array<Field, 7> sim_;
     std::array<Field, 2> thresholds_;
+};
+
+class UsersPage : public Page {
+public:
+    explicit UsersPage(UiContext& ctx);
+    void onShow() override;
+
+protected:
+    int layoutContent(int x, int y, int w, int h) override;
+
+private:
+    void refresh();
+    void edit(int id);
+    void save();
+    void changePassword();
+
+    ui::CustomCard *listCard_, *editCard_, *passwordCard_;
+    ui::CustomTable* table_;
+    ui::CustomInput *username_, *name_, *password_, *current_, *next_, *repeat_;
+    ui::CustomChoice *role_, *active_;
+    ui::CustomButton *save_, *new_, *change_;
+    ui::Label *help_, *offline_;
+    std::vector<User> users_;
+    int editing_ = 0;
 };
 
 }  // namespace im::dashboard

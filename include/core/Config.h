@@ -36,6 +36,16 @@ struct OpcUaSettings {
     std::string pkiPath = "pki";        // certificati, relativo alla cartella dei dati
 };
 
+// Collegamento fra client e server di Industrial Monitor.
+struct NetworkSettings {
+    bool client = false;                   // falso = postazione autonoma
+    std::string server = "127.0.0.1";      // client: nome o indirizzo del server
+    int port = 47800;
+    std::string bindAddress = "0.0.0.0";   // server: interfaccia di ascolto
+    int maxClients = 32;                   // server
+    int offlineDays = 30;                  // client: validita' delle chiavi locali senza server
+};
+
 struct AppConfig {
     std::string directory;  // cartella di origine, UTF-8
 
@@ -63,6 +73,8 @@ struct AppConfig {
     int liveTimeoutMs = 1500;
     OpcUaSettings opcua;
 
+    NetworkSettings network;
+
     SimulationSettings simulation;
     std::vector<ScenarioConfig> scenarios;
     std::vector<ShiftConfig> shifts;
@@ -88,8 +100,13 @@ struct AppConfig {
 // messaggio che indica il file e il campo non valido.
 AppConfig loadConfig(const std::string& directory);
 
+// Lancia std::runtime_error se un parametro e' fuori intervallo.
+void validateSimulation(const SimulationSettings& settings);
+
 // Salva in application.json i soli parametri modificabili dall'interfaccia,
 // preservando il resto del file.
 void saveUserSettings(const AppConfig& config);
+// Salva modalita' e indirizzo del server; valgono dal riavvio. Lancia se i valori non sono validi.
+void saveNetworkSettings(const std::string& directory, const NetworkSettings& network);
 
 }  // namespace im

@@ -19,6 +19,7 @@ im_module(logging SOURCES src/logging/Log.cpp PUBLIC spdlog::spdlog)
 # Tipi di dominio, tempo, configurazione, primitive di concorrenza.
 im_module(core
   SOURCES src/core/Types.cpp src/core/Time.cpp src/core/Csv.cpp src/core/Filter.cpp src/core/Config.cpp src/core/TaskWorker.cpp
+          src/core/DataDirectory.cpp
   PUBLIC im::logging PRIVATE nlohmann_json::nlohmann_json)
 
 im_module(oee SOURCES src/oee/OeeCalculator.cpp src/oee/ShiftCalendar.cpp PUBLIC im::core)
@@ -51,6 +52,12 @@ im_module(app
   SOURCES src/core/Application.cpp src/core/DataProcessor.cpp
   PUBLIC im::machines im::production im::alarms im::database im::communication im::simulator im::analytics im::export)
 
+# Accesso degli utenti e collegamento fra client e server.
+im_module(auth SOURCES src/auth/UserStore.cpp PUBLIC im::core im::database PRIVATE bcrypt)
+im_module(network
+  SOURCES src/network/SecureChannel.cpp src/network/PlantServer.cpp src/network/RemotePlant.cpp src/network/SignIn.cpp
+  PUBLIC im::app im::auth PRIVATE ws2_32 bcrypt advapi32 mbedtls mbedx509 mbedcrypto)
+
 # --- Interfaccia grafica -------------------------------------------------------
 # ChartEngine dipende solo dalle primitive di base, non dal dominio applicativo.
 im_module(charts
@@ -64,5 +71,6 @@ im_module(ui
 im_module(dashboard
   SOURCES src/dashboard/Presenter.cpp src/dashboard/Page.cpp src/dashboard/DashboardPage.cpp src/dashboard/MachinesPage.cpp src/dashboard/LinesPage.cpp
           src/dashboard/OeePage.cpp src/dashboard/AlarmsPage.cpp src/dashboard/EventsPage.cpp src/dashboard/ReportsPage.cpp src/dashboard/SettingsPage.cpp
+          src/dashboard/UsersPage.cpp src/dashboard/LoginWindow.cpp
           src/dashboard/MainWindow.cpp
-  PUBLIC im::app im::ui)
+  PUBLIC im::app im::network im::ui)

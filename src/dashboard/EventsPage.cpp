@@ -13,16 +13,12 @@ EventsPage::EventsPage(UiContext& ctx) : Page(ctx) {
     severity_->setItems({{0, "Tutte le gravità"}, {1, "Critical"}, {2, "High"}, {3, "Medium"}, {4, "Low"}, {5, "Information"}});
     card_->add(state_ = new ui::CustomChoice(0, 0, 10, 30, [this](int) { restart(); }));
     state_->setItems({{0, "Tutti gli stati"}, {1, "Attivi"}, {2, "Riconosciuti"}, {3, "Risolti"}});
-    card_->add(operator_ = new ui::CustomChoice(0, 0, 10, 30, [](int) {}));
-    std::vector<std::pair<int, std::string>> operators;
-    for (const auto& o : ctx.app.config()->operators) operators.push_back({o.id, o.name});
-    operator_->setItems(std::move(operators));
     card_->add(acknowledge_ = new ui::CustomButton(0, 0, 10, 30, "Riconosci", [this] {
-        ctx_.app.acknowledgeAlarm(table_->selected(), operator_->selected());
+        ctx_.app.acknowledgeAlarm(table_->selected(), operatorIdOf(ctx_.user));
         ctx_.notify("Riconoscimento inviato", false);
         acknowledge_->deactivate();
     }, ui::CustomButton::Kind::Primary));
-    acknowledge_->tooltip("Riconosce l'allarme selezionato con l'operatore indicato");
+    acknowledge_->tooltip("Riconosce l'allarme selezionato a nome dell'utente collegato");
     acknowledge_->deactivate();
     card_->add(previous_ = new ui::CustomButton(0, 0, 10, 28, "‹  Precedente", [this] { offset_ = std::max(0, offset_ - kPageSize); refresh(); }));
     card_->add(next_ = new ui::CustomButton(0, 0, 10, 28, "Successiva  ›", [this] { offset_ += kPageSize; refresh(); }));
@@ -99,12 +95,11 @@ int EventsPage::layoutContent(int x, int y, int w, int h) {
     row(x, y, w, height, {{card_, 1}});
     const int left = card_->contentX(), width = card_->contentW(), gap = 8;
     int cy = card_->contentY() + 2, cx = left;
-    const int searchW = std::clamp(width - 4 * gap - 150 - 140 - 140 - 110, 160, 460);
+    const int searchW = std::clamp(width - 3 * gap - 150 - 140 - 110, 160, 460);
     search_->resize(cx, cy, searchW, 30); cx += searchW + gap;
     severity_->resize(cx, cy, 150, 30); cx += 150 + gap;
     state_->resize(cx, cy, 140, 30);
     acknowledge_->resize(left + width - 110, cy, 110, 30);
-    operator_->resize(left + width - 110 - gap - 140, cy, 140, 30);
     cy += 30 + 10;
     const int bottom = card_->contentY() + card_->contentH() - 28;
     table_->resize(left, cy, width, bottom - cy - 10);

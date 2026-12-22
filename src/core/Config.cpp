@@ -79,6 +79,14 @@ const T* findById(const std::vector<T>& v, int id) {
     return it == v.end() ? nullptr : &*it;
 }
 
+void validateNetwork(const NetworkSettings& n) {
+    const std::string f = "application.json";
+    if (n.server.empty() || n.server.size() > 253) fail(f, "network.server mancante");
+    requireRange(n.port, 1, 65535, f, "network.port");
+    requireRange(n.maxClients, 1, 500, f, "network.maxClients");
+    requireRange(n.offlineDays, 1, 3650, f, "network.offlineDays");
+}
+
 void loadApplication(AppConfig& c, const json& j) {
     const std::string f = "application.json";
     const auto& plant = j.at("plant");
@@ -155,6 +163,18 @@ void loadApplication(AppConfig& c, const json& j) {
     requireOneOf(c.opcua.securityMode, {"None", "Sign", "SignAndEncrypt"}, f, "live.opcua.securityMode");
     requireOneOf(c.opcua.securityPolicy, {"Basic256Sha256", "Aes128_Sha256_RsaOaep", "Aes256_Sha256_RsaPss"}, f, "live.opcua.securityPolicy");
 
+    const json net = j.value("network", empty);
+    auto& n = c.network;
+    const std::string role = net.value("mode", "standalone");
+    requireOneOf(role, {"standalone", "client"}, f, "network.mode");
+    n.client = role == "client";
+    n.server = net.value("server", n.server);
+    n.port = net.value("port", n.port);
+    n.bindAddress = net.value("bindAddress", n.bindAddress);
+    n.maxClients = net.value("maxClients", n.maxClients);
+    n.offlineDays = net.value("offlineDays", n.offlineDays);
+    validateNetwork(n);
+
     const json s = j.value("simulation", empty);
     auto& sim = c.simulation;
     sim.seed = s.value("seed", sim.seed);
@@ -167,14 +187,7 @@ void loadApplication(AppConfig& c, const json& j) {
     sim.alarmRateMultiplier = s.value("alarmRateMultiplier", 1.0);
     sim.stopDurationMultiplier = s.value("stopDurationMultiplier", 1.0);
     sim.scrapRateMultiplier = s.value("scrapRateMultiplier", 1.0);
-    requireRange(sim.updateIntervalMs, 50, 10000, f, "simulation.updateIntervalMs");
-    requireRange(sim.historyDays, 0, 365, f, "simulation.historyDays");
-    requireRange(sim.machineCount, 1, 200, f, "simulation.machineCount");
-    requireRange(sim.speedMultiplier, 0.05, 5, f, "simulation.speedMultiplier");
-    requireRange(sim.cycleTimeMultiplier, 0.05, 20, f, "simulation.cycleTimeMultiplier");
-    requireRange(sim.alarmRateMultiplier, 0, 100, f, "simulation.alarmRateMultiplier");
-    requireRange(sim.stopDurationMultiplier, 0.05, 100, f, "simulation.stopDurationMultiplier");
-    requireRange(sim.scrapRateMultiplier, 0, 100, f, "simulation.scrapRateMultiplier");
+    validateSimulation(sim);
 
     for (const auto& x : j.at("shifts")) {
         ShiftConfig sh;
@@ -270,6 +283,21 @@ MachineConfig parseMachine(const json& x) {
     return m;
 }
 
+// Scrittura su file temporaneo e sostituzione: un'interruzione non lascia
+// una configurazione troncata.
+void writeApplication(const std::string& directory, const ordered_json& j) {
+    const auto target = pathFromUtf8(directory) / "application.json";
+    auto temp = target;
+    temp += ".tmp";
+    {
+        std::ofstream out(temp, std::ios::binary);
+        out << j.dump(2) << '\n';
+        out.close();
+        if (!out) throw std::runtime_error("Impossibile salvare application.json");
+    }
+    std::filesystem::rename(temp, target);
+}
+
 template <typename Fn>
 void guarded(const std::string& file, Fn&& fn) {
     try {
@@ -284,6 +312,18 @@ const MachineConfig* AppConfig::machine(int id) const { return findById(machines
 const LineConfig* AppConfig::line(int id) const { return findById(lines, id); }
 const ShiftConfig* AppConfig::shift(int id) const { return findById(shifts, id); }
 const OperatorConfig* AppConfig::operatorById(int id) const { return findById(operators, id); }
+
+void validateSimulation(const SimulationSettings& sim) {
+    const std::string f = "application.json";
+    requireRange(sim.updateIntervalMs, 50, 10000, f, "simulation.updateIntervalMs");
+    requireRange(sim.historyDays, 0, 365, f, "simulation.historyDays");
+    requireRange(sim.machineCount, 1, 200, f, "simulation.machineCount");
+    requireRange(sim.speedMultiplier, 0.05, 5, f, "simulation.speedMultiplier");
+    requireRange(sim.cycleTimeMultiplier, 0.05, 20, f, "simulation.cycleTimeMultiplier");
+    requireRange(sim.alarmRateMultiplier, 0, 100, f, "simulation.alarmRateMultiplier");
+    requireRange(sim.stopDurationMultiplier, 0.05, 100, f, "simulation.stopDurationMultiplier");
+    requireRange(sim.scrapRateMultiplier, 0, 100, f, "simulation.scrapRateMultiplier");
+}
 
 std::string AppConfig::liveSourceName() const {
     const auto uses = [this](const char* p) { return std::any_of(machines.begin(), machines.end(), [&](const auto& m) { return protocolOf(m) == p; }); };
@@ -380,19 +420,17 @@ void saveUserSettings(const AppConfig& c) {
     s["alarmRateMultiplier"] = c.simulation.alarmRateMultiplier;
     s["stopDurationMultiplier"] = c.simulation.stopDurationMultiplier;
     s["scrapRateMultiplier"] = c.simulation.scrapRateMultiplier;
+    writeApplication(c.directory, j);
+}
 
-    // Scrittura su file temporaneo e sostituzione: un'interruzione non lascia
-    // una configurazione troncata.
-    const auto target = pathFromUtf8(c.directory) / "application.json";
-    auto temp = target;
-    temp += ".tmp";
-    {
-        std::ofstream out(temp, std::ios::binary);
-        out << j.dump(2) << '\n';
-        out.close();
-        if (!out) throw std::runtime_error("Impossibile salvare application.json");
-    }
-    std::filesystem::rename(temp, target);
+void saveNetworkSettings(const std::string& directory, const NetworkSettings& n) {
+    validateNetwork(n);
+    auto j = readJson<ordered_json>(directory, "application.json");
+    auto& net = j["network"];
+    net["mode"] = n.client ? "client" : "standalone";
+    net["server"] = n.server;
+    net["port"] = n.port;
+    writeApplication(directory, j);
 }
 
 }  // namespace im

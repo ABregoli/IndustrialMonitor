@@ -16,8 +16,9 @@ Ordine seguito: prima il nucleo senza interfaccia (fasi 1, 3, 4, 6, 7 e i motori
 | 10. Report | 5 report in PDF e CSV, PNG dei grafici | test sulla struttura dei PDF, apertura e controllo delle pagine |
 | 11. Ottimizzazione | analisi fuori dal thread GUI, aggregato orario, riduzione dei punti | misure sotto |
 | 12. OPC UA | client open62541, certificati, uso insieme a Modbus | 15 test contro un server OPC UA locale e sulla decodifica, 2 sulla configurazione: qualità dei dati, riconnessione, rinnovo del canale, cifratura, certificati, utente e password |
+| 13. Server e client | server senza GUI, client, utenti con tre ruoli, chiavi locali | 26 test su chiavi, blocchi, ruoli, protocollo, certificato, caduta e ripresa del collegamento, uso senza server; prova reale dei due programmi sullo stesso PC |
 
-Totale: 99 test automatici, superati in Debug e Release.
+Totale: 125 test automatici, superati in Debug e Release.
 
 ## Misure
 
@@ -35,4 +36,5 @@ PC di sviluppo, Release, 10 macchine, 30 giorni di storico:
 
 - Funzionamento continuo per giorni: provate solo sessioni brevi.
 - PLC fisici: Modbus e OPC UA provati contro server locali nei test. Il server OPC UA di prova usa la stessa libreria del client, quindi la compatibilità con altri produttori resta da verificare.
+- Server e client su PC diversi: provati solo sullo stesso PC, attraverso la rete locale interna.
 - Monitor 4K fisico: provata la disposizione a 3840x2160 fuori schermo.

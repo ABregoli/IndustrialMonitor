@@ -56,6 +56,7 @@ class CustomInput : public Fl_Input {
 public:
     CustomInput(int x, int y, int w, int h, std::string placeholder, std::function<void()> submitted, bool onChange = false);
     void setInvalid(bool invalid);
+    void setPlaceholder(std::string s) { placeholder_ = std::move(s); redraw(); }
     void draw() override;
 
 private:

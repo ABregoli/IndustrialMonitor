@@ -38,5 +38,6 @@
     "protocol": "modbus_tcp",
     "timeoutMs": 1500,
     "opcua": { "securityMode": "None", "securityPolicy": "Basic256Sha256", "username": "", "passwordVariable": "IM_OPCUA_PASSWORD", "pkiPath": "pki" }
-  }
+  },
+  "network": { "mode": "standalone", "server": "127.0.0.1", "port": 47800, "bindAddress": "0.0.0.0", "maxClients": 32, "offlineDays": 30 }
 }

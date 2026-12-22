@@ -26,13 +26,17 @@ target_compile_options(IndustrialMonitor PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /
 target_link_options(IndustrialMonitor PRIVATE /ENTRY:mainCRTStartup)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT IndustrialMonitor)
 
+add_executable(IndustrialMonitorServer server.cpp resources/app.rc)
+target_link_libraries(IndustrialMonitorServer PRIVATE im::network)
+target_compile_options(IndustrialMonitorServer PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive->)
+
 # Configurazione e temi accanto all'eseguibile. I file di configurazione gia'
 # presenti non vengono sovrascritti: contengono le modifiche dell'utente.
 add_custom_command(TARGET IndustrialMonitor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_SOURCE_DIR} -DTARGET=$<TARGET_FILE_DIR:IndustrialMonitor> -P ${CMAKE_SOURCE_DIR}/cmake/CopyRuntimeFiles.cmake
   VERBATIM)
 
-install(TARGETS IndustrialMonitor RUNTIME DESTINATION . COMPONENT app)
+install(TARGETS IndustrialMonitor IndustrialMonitorServer RUNTIME DESTINATION . COMPONENT app)
 install(DIRECTORY config DESTINATION . COMPONENT app)
 install(DIRECTORY resources/themes DESTINATION resources COMPONENT app)
 set(CPACK_GENERATOR ZIP)

@@ -11,6 +11,7 @@
 #include "core/Config.h"
 #include "core/DataProcessor.h"
 #include "core/IUiDispatcher.h"
+#include "core/PlantService.h"
 #include "core/TaskWorker.h"
 #include "database/DatabaseWorker.h"
 #include "export/ReportGenerator.h"
@@ -21,38 +22,40 @@ namespace im {
 // Radice di composizione: possiede servizi e thread e ne governa il ciclo di vita.
 // I metodi pubblici sono non bloccanti e richiamabili dal thread GUI; tutte le
 // callback vengono eseguite nel thread GUI tramite IUiDispatcher.
-class Application {
+class Application : public PlantService {
 public:
     // Consente di sostituire la sorgente LIVE (altri protocolli, test) senza toccare il resto.
     using LiveProviderFactory = std::function<std::unique_ptr<IDataProvider>(const AppConfig&)>;
 
     Application(AppConfig config, std::string baseDirectory, IUiDispatcher& ui, LiveProviderFactory liveFactory = {});
-    ~Application();
+    ~Application() override;
 
-    // Da impostare prima di start().
-    std::function<void(PlantSnapshotPtr)> onSnapshot;
-    std::function<void(const std::string& message, bool ready)> onStatus;
-
-    void start();
-    void stop();  // bloccante: scarica i dati in coda e termina i thread
+    void start() override;
+    void stop() override;  // bloccante: scarica i dati in coda e termina i thread
 
     // Configurazione attiva; `machines` contiene le macchine della modalita' corrente.
-    std::shared_ptr<const AppConfig> config() const;
-    bool ready() const { return ready_; }
+    std::shared_ptr<const AppConfig> config() const override;
+    bool ready() const override { return ready_; }
 
-    void setMode(RunMode mode);
-    void setSimulation(const SimulationSettings& settings);
-    void setThresholds(double good, double warning);
-    void acknowledgeAlarm(std::int64_t id, int operatorId);
+    // Utenti che possono riconoscere gli allarmi, in aggiunta agli operatori di application.json.
+    void setUsers(std::vector<OperatorConfig> users);
 
-    void requestAnalytics(const FilterState& filter, std::function<void(std::shared_ptr<const AnalyticsResult>)> done);
-    void requestAlarmPage(const AlarmQuery& query, std::function<void(AlarmPage)> done);
-    using FileCallback = std::function<void(const std::string& path, const std::string& error)>;
-    void requestReport(ReportType type, const FilterState& filter, bool pdf, const std::string& path, FileCallback done);
-    void backupDatabase(const std::string& path, FileCallback done);
+    void setMode(RunMode mode) override;
+    void setSimulation(const SimulationSettings& settings) override;
+    void setThresholds(double good, double warning) override;
+    void acknowledgeAlarm(std::int64_t id, int operatorId) override;
 
-    std::string exportDirectory() const;
-    std::string databasePath(RunMode mode) const;
+    void requestAnalytics(const FilterState& filter, std::function<void(std::shared_ptr<const AnalyticsResult>)> done) override;
+    // Come requestAnalytics, ma una richiesta non sostituisce quella in attesa: ogni client riceve la propria.
+    // done viene distrutta senza essere chiamata se il sistema si sta riavviando.
+    void requestAnalyticsFor(const std::string& key, const FilterState& filter, std::function<void(std::shared_ptr<const AnalyticsResult>)> done);
+    void requestAlarmPageFor(const std::string& key, const AlarmQuery& query, std::function<void(AlarmPage)> done);
+    void requestAlarmPage(const AlarmQuery& query, std::function<void(AlarmPage)> done) override;
+    void requestReport(ReportType type, const FilterState& filter, bool pdf, const std::string& path, FileCallback done) override;
+    void backupDatabase(const std::string& path, FileCallback done) override;
+
+    std::string exportDirectory() const override;
+    std::string databasePath(RunMode mode) const override;
 
 private:
     struct ReadSide { std::string path; std::unique_ptr<Database> db; std::unique_ptr<Repository> repo; };
@@ -63,6 +66,8 @@ private:
     void processingLoop();
     void publish(PlantSnapshotPtr snapshot);
     void status(const std::string& message, bool ready);
+    void rebuildActive();  // con configMutex_ acquisito
+    void lockData(const std::string& databasePath);
     void updateBase(const std::function<void(AppConfig&)>& change);
     Repository& reader();
     std::unique_ptr<IDataProvider> createProvider(const AppConfig& c);
@@ -75,9 +80,11 @@ private:
 
     mutable std::mutex configMutex_;
     AppConfig base_;                              // come da file
+    std::vector<OperatorConfig> users_;
     std::shared_ptr<const AppConfig> active_;     // con le macchine della modalita' corrente
 
     // Pipeline: modificata solo dal thread `lifecycle_` (o da stop() dopo la sua fine).
+    std::shared_ptr<void> dataLock_;  // un solo programma alla volta scrive nel database
     std::unique_ptr<DatabaseWorker> writer_;
     std::unique_ptr<DataProcessor> processor_;
     std::shared_ptr<SimulationEngine> engine_;

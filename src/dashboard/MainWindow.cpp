@@ -33,30 +33,31 @@ private:
     bool error_ = false;
 };
 
-MainWindow::MainWindow(Application& app, int w, int h)
+MainWindow::MainWindow(PlantService& app, UserService* users, int w, int h)
     : Fl_Double_Window(w, h, "Industrial Monitor"),
       app_(app),
       filters_([this](int machine) { const auto c = app_.config(); const auto* m = c->machine(machine); return m ? m->lineId : 0; }),
       charts_(filters_),
-      context_{app, filters_, charts_, [this](ui::PageId id) { navigate(id); }, [this](const std::string& m, bool e) { statusBar_->setMessage(m, e); }} {
+      context_{app, filters_, charts_, [this](ui::PageId id) { navigate(id); }, [this](const std::string& m, bool e) { statusBar_->setMessage(m, e); },
+               [this](const std::string& reason) { logout(reason); }, users, {}} {
     color(Theme::get().background);
     charts_.setTheme(Theme::get().chartTheme());
     charts_.setExportHandler([this](charts::BaseChart& c, charts::ExportKind k) { exportChart(c, k); });
     const auto config = app_.config();
     const QuickRange range = quickRangeFromString(config->defaultRange);
 
-    sidebar_ = new ui::CustomSidebar([this](ui::PageId id) { navigate(id); });
+    sidebar_ = new ui::CustomSidebar([this](ui::PageId id) { navigate(id); }, [this] { logout(""); });
     header_ = new ui::CustomHeader([this] { navigate(ui::PageId::Alarms); });
     filterBar_ = new ui::FilterBar(filters_, range);
     statusBar_ = new ui::StatusBar;
     overlay_ = new LoadingOverlay;
     pages_ = {new DashboardPage(context_), new MachinesPage(context_), new LinesPage(context_), new OeePage(context_),
-              new AlarmsPage(context_), new EventsPage(context_), new ReportsPage(context_), new SettingsPage(context_)};
+              new AlarmsPage(context_), new EventsPage(context_), new ReportsPage(context_), new SettingsPage(context_), new UsersPage(context_)};
     for (Fl_Widget* o : std::initializer_list<Fl_Widget*>{sidebar_, header_, filterBar_, statusBar_, overlay_}) add(o);
     for (auto* p : pages_) add(p);
     end();
     resizable(this);
-    size_range(1280, 700);
+    size_range(kMinWidth, kMinHeight);
     header_->setPlant(*config);
     filterBar_->setConfig(*config);
     filters_.setQuickRange(range);
@@ -65,6 +66,8 @@ MainWindow::MainWindow(Application& app, int w, int h)
     filters_.subscribe([this](const FilterState&) { requestAnalytics(); });
     app_.onSnapshot = [this](PlantSnapshotPtr s) { onSnapshot(std::move(s)); };
     app_.onStatus = [this](const std::string& m, bool r) { onStatus(m, r); };
+    app_.onNotice = [this](const std::string& m, bool e) { statusBar_->setMessage(m, e); };
+    app_.onSessionEnded = [this](const std::string& reason) { logout(reason); };
     Fl::add_timeout(1.0, onTimer, this);
 }
 
@@ -72,6 +75,22 @@ MainWindow::~MainWindow() {
     Fl::remove_timeout(onTimer, this);
     app_.onSnapshot = nullptr;
     app_.onStatus = nullptr;
+    app_.onNotice = nullptr;
+    app_.onSessionEnded = nullptr;
+}
+
+void MainWindow::setUser(const User& user, const std::string& location) {
+    context_.user = user;
+    loggedOut_ = false;
+    logoutReason_.clear();
+    sidebar_->setUser(user.name, std::string(toString(user.role)), location);
+    navigate(ui::PageId::Dashboard);
+}
+
+void MainWindow::logout(const std::string& reason) {
+    loggedOut_ = true;
+    logoutReason_ = reason;
+    hide();
 }
 
 int MainWindow::handle(int event) {

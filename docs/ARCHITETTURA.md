@@ -33,6 +33,21 @@ Regole:
 - SIMULATION e LIVE usano file separati (`simulation.db`, `live.db`): i dati finti non si mescolano mai a quelli veri.
 - Lo storico iniziale è prodotto dallo stesso simulatore e dallo stesso `DataProcessor` usati in tempo reale.
 
+### Server e client
+
+La GUI conosce solo `PlantService` e `UserService`. `Application` li realizza nel processo; `RemotePlant` li realizza attraverso il server. Il server è la stessa `Application` senza GUI, pubblicata da `PlantServer`.
+
+```mermaid
+flowchart LR
+  GUI[GUI] --> PS{{PlantService}}
+  PS --> APP[Application locale]
+  PS --> RP[RemotePlant] -->|TLS, porta 47800| SRV[PlantServer] --> APP2[Application sul server]
+  LOGIN[SignIn] --> SRV
+  LOGIN -->|server assente| KEY[(client.db)]
+```
+
+Un thread per client sul server, uno di rete sul client. Il protocollo è a richiesta e risposta: il client chiede lo stato una volta al secondo. `network/Wire.h` elenca i campi scambiati una sola volta, per lettura e scrittura.
+
 ## 2. Moduli e dipendenze
 
 Ogni modulo è una libreria statica (`im::<nome>`), quindi una dipendenza non dichiarata non si collega.
@@ -40,7 +55,10 @@ Ogni modulo è una libreria statica (`im::<nome>`), quindi una dipendenza non di
 ```mermaid
 flowchart TD
   main --> dashboard
-  dashboard --> app & ui
+  dashboard --> network & ui
+  server --> network
+  network --> app & auth
+  auth --> database
   ui --> charts
   charts --> core
   app --> machines & production & alarms & database & communication & simulator & analytics & export
@@ -59,6 +77,8 @@ flowchart TD
 | `machines`, `production`, `alarms` | transizioni di stato, conteggi, ciclo di vita e statistiche degli allarmi |
 | `database` | SQLite, migrazioni, query, scrittore |
 | `communication` | `IDataProvider`, servizio di acquisizione, Modbus TCP, OPC UA, unione di più sorgenti (`CompositeDataProvider`) |
+| `auth` | utenti, ruoli, chiavi derivate, blocco dopo errori ripetuti |
+| `network` | canale TLS, protocollo, `PlantServer`, `RemotePlant`, scelta fra server e chiave locale (`SignIn`) |
 | `simulator` | modello stocastico riproducibile |
 | `analytics` | aggregazioni per periodo e filtro, priorità di intervento |
 | `export` | PDF e CSV |
@@ -81,7 +101,7 @@ Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTarget
 | nlohmann/json | 3.12.0 | configurazione leggibile, errori con posizione |
 | spdlog | 1.17.0 | log asincrono con rotazione |
 | open62541 | 1.5.11 | OPC UA, indicata nella specifica; collegata staticamente. Per compilarla serve Python 3 |
-| mbedTLS | 3.6.8 | firma e cifratura per open62541, versione a supporto esteso |
+| mbedTLS | 3.6.8 | firma e cifratura per open62541 e TLS fra client e server; versione a supporto esteso |
 | GoogleTest | 1.18.0 | test; integrato con CTest |
 
 **Grafici: widget FLTK propri invece di ImPlot.** ImPlot richiede Dear ImGui, un contesto OpenGL e un ciclo di ridisegno continuo dentro FLTK: due sistemi di input e di font, consumo costante e rischio sulle macchine con driver limitati. I widget propri ridisegnano solo quando serve.
@@ -123,4 +143,5 @@ Le undici fasi e l'ordine effettivamente seguito sono in [FASI.md](FASI.md).
 - Le impostazioni di sicurezza OPC UA sono comuni a tutti i server.
 - Il riconoscimento degli allarmi è registrato nell'applicazione e non viene scritto nel PLC.
 - All'arresto gli allarmi e gli stati aperti vengono chiusi: il tempo a programma spento è "dato mancante", non fermo.
-- Non ci sono utenti e permessi: l'operatore si sceglie da un elenco.
+- I dati registrati da un client durante l'assenza del server restano su quel PC.
+- Il server è un programma a console, non un servizio di Windows.

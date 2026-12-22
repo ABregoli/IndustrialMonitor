@@ -43,7 +43,7 @@ std::string fit(const std::string& s, int maxWidth, int size, bool bold = false)
 void panel(int x, int y, int w, int h, Fl_Color fill, Fl_Color border, int radius = Theme::radius);
 }  // namespace draw
 
-enum class Icon { Dashboard, Machine, Line, Gauge, Bell, History, Report, Settings, Refresh, Check, Menu };
+enum class Icon { Dashboard, Machine, Line, Gauge, Bell, History, Report, Settings, Refresh, Check, Menu, User };
 void drawIcon(Icon icon, int cx, int cy, Fl_Color c);  // dentro un quadrato di 18 px
 
 std::string percent(const std::optional<double>& v, int decimals = 1);

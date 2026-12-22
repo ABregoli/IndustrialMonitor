@@ -9,19 +9,28 @@
 
 namespace im::ui {
 namespace {
-constexpr int kItemHeight = 44, kSidebarTop = 78;
+constexpr int kItemHeight = 44, kSidebarTop = 78, kFooterHeight = 112;
 struct PageInfo { const char* title; Icon icon; };
 constexpr std::array<PageInfo, kPageCount> kPages{{{"Dashboard", Icon::Dashboard}, {"Macchine", Icon::Machine}, {"Linee", Icon::Line}, {"Analisi OEE", Icon::Gauge},
-                                                   {"Allarmi", Icon::Bell}, {"Registro eventi", Icon::History}, {"Report", Icon::Report}, {"Impostazioni", Icon::Settings}}};
+                                                   {"Allarmi", Icon::Bell}, {"Registro eventi", Icon::History}, {"Report", Icon::Report}, {"Impostazioni", Icon::Settings}, {"Utenti", Icon::User}}};
 }  // namespace
 
 // ---- CustomSidebar ----------------------------------------------------------
 
-CustomSidebar::CustomSidebar(std::function<void(PageId)> navigate) : Fl_Widget(0, 0, 200, 100), navigate_(std::move(navigate)) {}
+CustomSidebar::CustomSidebar(std::function<void(PageId)> navigate, std::function<void()> logout)
+    : Fl_Widget(0, 0, 200, 100), navigate_(std::move(navigate)), logout_(std::move(logout)) {}
+
+void CustomSidebar::setUser(std::string name, std::string role, std::string location) {
+    user_ = std::move(name);
+    role_ = std::move(role);
+    location_ = std::move(location);
+    redraw();
+}
 
 const char* CustomSidebar::pageTitle(PageId id) { return kPages[static_cast<std::size_t>(id)].title; }
 
 int CustomSidebar::itemAt(int my) const {
+    if (my >= y() + h() - 42) return my < y() + h() - 8 ? kLogout : -1;
     const int i = (my - y() - kSidebarTop) / kItemHeight;
     return my >= y() + kSidebarTop && i < kPageCount ? i : -1;
 }
@@ -31,7 +40,7 @@ int CustomSidebar::handle(int event) {
         case FL_ENTER: return 1;
         case FL_MOVE: if (const int i = itemAt(Fl::event_y()); i != hot_) { hot_ = i; redraw(); } return 1;
         case FL_LEAVE: hot_ = -1; redraw(); return 1;
-        case FL_PUSH: if (const int i = itemAt(Fl::event_y()); i >= 0) navigate_(static_cast<PageId>(i)); return 1;
+        case FL_PUSH: if (const int i = itemAt(Fl::event_y()); i == kLogout) logout_(); else if (i >= 0) navigate_(static_cast<PageId>(i)); return 1;
         default: return Fl_Widget::handle(event);
     }
 }
@@ -65,6 +74,15 @@ void CustomSidebar::draw() {
             draw::textIn(s, x() + w() - bw - 16, iy + kItemHeight / 2 - 9, bw, 18, FL_WHITE, t.sizeSmall - 1, FL_ALIGN_CENTER, true);
         }
     }
+    const int fy = y() + h() - kFooterHeight;
+    fl_color(t.border);
+    fl_xyline(x() + 16, fy, x() + w() - 17);
+    draw::textIn(user_, x() + 16, fy + 8, w() - 32, 18, t.textPrimary, t.sizeNormal, FL_ALIGN_LEFT, true);
+    draw::textIn(role_, x() + 16, fy + 26, w() - 32, 16, t.textSecondary, t.sizeSmall, FL_ALIGN_LEFT);
+    draw::textIn(location_, x() + 16, fy + 43, w() - 32, 16, t.textMuted, t.sizeSmall, FL_ALIGN_LEFT);
+    fl_color(hot_ == kLogout ? t.surfaceHover : t.surface);
+    fl_rounded_rectf(x() + 12, y() + h() - 42, w() - 24, 32, 6);
+    draw::textIn("Esci", x() + 12, y() + h() - 42, w() - 24, 32, t.textPrimary, t.sizeNormal, FL_ALIGN_CENTER);
     fl_color(t.border);
     fl_yxline(x() + w() - 1, y(), y() + h());
 }

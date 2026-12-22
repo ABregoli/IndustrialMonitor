@@ -1,5 +1,7 @@
 #include "core/Application.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -15,9 +17,35 @@ namespace im {
 
 Application::Application(AppConfig config, std::string baseDirectory, IUiDispatcher& ui, LiveProviderFactory liveFactory)
     : baseDirectory_(std::move(baseDirectory)), ui_(ui), liveFactory_(std::move(liveFactory)), base_(std::move(config)) {
-    auto active = std::make_shared<AppConfig>(base_);
-    if (base_.mode == RunMode::Simulation) active->machines = base_.simulatedMachines();
-    active_ = std::move(active);
+    rebuildActive();
+}
+
+void Application::rebuildActive() {
+    auto next = std::make_shared<AppConfig>(base_);
+    if (base_.mode == RunMode::Simulation) next->machines = base_.simulatedMachines();
+    next->operators.insert(next->operators.end(), users_.begin(), users_.end());
+    active_ = std::move(next);
+}
+
+void Application::setUsers(std::vector<OperatorConfig> users) {
+    {
+        std::lock_guard lock(configMutex_);
+        users_ = std::move(users);
+        rebuildActive();
+    }
+    // Nel database servono per cercare e ordinare il registro per nome.
+    lifecycle_.submit([this] {
+        if (writer_) writer_->run([c = config()](Database&, Repository& repo) { repo.syncConfiguration(*c, c->machines); });
+    }, "users");
+}
+
+void Application::lockData(const std::string& path) {
+    const HANDLE h = CreateFileW((pathFromUtf8(path).wstring() + L".lock").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        if (GetLastError() == ERROR_SHARING_VIOLATION) throw std::runtime_error("i dati sono già in uso da un altro Industrial Monitor (server o applicazione) su questo PC");
+        throw std::runtime_error("cartella dei dati non scrivibile");
+    }
+    dataLock_ = std::shared_ptr<void>(h, CloseHandle);
 }
 
 Application::~Application() { stop(); }
@@ -44,9 +72,7 @@ std::shared_ptr<const AppConfig> Application::config() const {
 void Application::updateBase(const std::function<void(AppConfig&)>& change) {
     std::lock_guard lock(configMutex_);
     change(base_);
-    auto next = std::make_shared<AppConfig>(base_);
-    if (base_.mode == RunMode::Simulation) next->machines = base_.simulatedMachines();
-    active_ = std::move(next);
+    rebuildActive();
     try {
         saveUserSettings(base_);
     } catch (const std::exception& e) {
@@ -122,6 +148,7 @@ void Application::startPipeline() {
         status("Apertura database...", false);
         const std::string path = databasePath(c.mode);
         std::filesystem::create_directories(pathFromUtf8(path).parent_path());
+        lockData(path);
         auto db = std::make_unique<Database>(path, Database::Access::ReadWrite);
         if (const auto check = db->integrityCheck(); check != "ok") throw std::runtime_error("database danneggiato: " + check);
         migrate(*db);
@@ -138,7 +165,11 @@ void Application::startPipeline() {
             if (c.mode == RunMode::Simulation) {
                 from = std::max(last, now - c.simulation.historyDays * timeutil::kDay);
                 std::vector<int> operators;
-                for (const auto& o : c.operators) operators.push_back(o.id);
+                {
+                    // Gli allarmi simulati non vanno attribuiti agli utenti veri.
+                    std::lock_guard lock(configMutex_);
+                    for (const auto& o : base_.operators) operators.push_back(o.id);
+                }
                 // Il seme cambia con il punto di ripresa, altrimenti ogni riavvio ripeterebbe la stessa sequenza.
                 engine_ = std::make_shared<SimulationEngine>(c.machines, c.alarms, operators,
                                                              c.simulation.seed + static_cast<std::uint64_t>(last / 1000));
@@ -207,6 +238,7 @@ void Application::stopPipeline() {
     processor_.reset();
     writer_.reset();
     engine_.reset();
+    dataLock_.reset();
 }
 
 void Application::processingLoop() {
@@ -287,6 +319,10 @@ Repository& Application::reader() {
 }
 
 void Application::requestAnalytics(const FilterState& filter, std::function<void(std::shared_ptr<const AnalyticsResult>)> done) {
+    requestAnalyticsFor("analytics", filter, std::move(done));
+}
+
+void Application::requestAnalyticsFor(const std::string& key, const FilterState& filter, std::function<void(std::shared_ptr<const AnalyticsResult>)> done) {
     if (!ready_) return;
     statistics_.submit([this, filter, done = std::move(done)] {
         if (!ready_) return;
@@ -295,16 +331,20 @@ void Application::requestAnalytics(const FilterState& filter, std::function<void
         auto result = std::make_shared<const AnalyticsResult>(analytics::compute(reader(), *c, calendar, filter, timeutil::now()));
         log::debug("statistics", "analisi completata ms={:.1f} punti={} allarmi={}", result->computeMs, result->trend.size(), result->alarmEvents.size());
         ui_.post([done, result] { done(result); });
-    }, "analytics");
+    }, key);
 }
 
 void Application::requestAlarmPage(const AlarmQuery& query, std::function<void(AlarmPage)> done) {
+    requestAlarmPageFor("alarm-page", query, std::move(done));
+}
+
+void Application::requestAlarmPageFor(const std::string& key, const AlarmQuery& query, std::function<void(AlarmPage)> done) {
     if (!ready_) return;
     statistics_.submit([this, query, done = std::move(done)] {
         if (!ready_) return;
         auto page = std::make_shared<AlarmPage>(reader().alarmPage(query, timeutil::now()));
         ui_.post([done, page] { done(std::move(*page)); });
-    }, "alarm-page");
+    }, key);
 }
 
 void Application::requestReport(ReportType type, const FilterState& filter, bool pdf, const std::string& path, FileCallback done) {

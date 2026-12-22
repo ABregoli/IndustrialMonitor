@@ -11,11 +11,11 @@ function(im_test name)
 endfunction()
 
 im_test(unit_tests
-  SOURCES unit/OeeTests.cpp unit/ProductionTests.cpp unit/AlarmTests.cpp unit/CoreTests.cpp unit/SimulatorTests.cpp unit/ExportTests.cpp unit/ChartTests.cpp
-  LIBS im::app im::charts)
+  SOURCES unit/OeeTests.cpp unit/ProductionTests.cpp unit/AlarmTests.cpp unit/CoreTests.cpp unit/SimulatorTests.cpp unit/ExportTests.cpp unit/ChartTests.cpp unit/AuthTests.cpp
+  LIBS im::app im::network im::charts)
 im_test(integration_tests
-  SOURCES integration/DatabaseTests.cpp integration/CommunicationTests.cpp integration/OpcUaTests.cpp integration/ApplicationTests.cpp
-  LIBS im::app ws2_32 open62541::open62541)
+  SOURCES integration/DatabaseTests.cpp integration/CommunicationTests.cpp integration/OpcUaTests.cpp integration/ApplicationTests.cpp integration/NetworkTests.cpp
+  LIBS im::app im::network ws2_32 open62541::open62541)
 im_test(gui_tests
   SOURCES integration/ChartWidgetTests.cpp
   LIBS im::charts)

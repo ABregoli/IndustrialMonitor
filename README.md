@@ -19,7 +19,7 @@ ctest --preset release
 
 In alternativa: in Visual Studio aprire `build\vs2022\IndustrialMonitor.sln` dopo la configurazione, `IndustrialMonitor` è già il progetto di avvio.
 
-Al primo avvio il programma parte in modalità SIMULATION con 10 macchine su 3 linee e genera 30 giorni di storico (un paio di secondi).
+Al primo avvio si crea l'amministratore (nome utente e password a scelta), poi il programma parte in modalità SIMULATION con 10 macchine su 3 linee e genera 30 giorni di storico (un paio di secondi).
 
 Per creare uno ZIP da copiare su un altro PC (non serve installare altro, il runtime è incluso):
 
@@ -36,9 +36,10 @@ cpack --config build\vs2022\CPackConfig.cmake -C Release -B dist
 | Linee | OEE aggregato, produzione, fermi e scarti per linea |
 | Analisi OEE | Valori attuale, turno, giorno, settimana, mese; storico; confronti per macchina, linea e turno |
 | Allarmi | MTTR, MTBF, top 10, gravità, categorie, heatmap, timeline, allarmi ricorrenti |
-| Registro eventi | Ricerca, filtri, ordinamento, pagine, riconoscimento con operatore |
+| Registro eventi | Ricerca, filtri, ordinamento, pagine, riconoscimento a nome dell'utente |
 | Report | OEE per turno e giornaliero, allarmi, fermi, comparativo, in PDF e CSV |
-| Impostazioni | Modalità SIMULATION o LIVE, parametri del simulatore, soglie, backup |
+| Impostazioni | Modalità SIMULATION o LIVE, parametri del simulatore, soglie, backup, collegamento al server |
+| Utenti | Amministratori, manutentori e operatori macchina; cambio della propria password |
 
 | Allarmi | Dettaglio macchina |
 |---|---|
@@ -50,10 +51,19 @@ Tutti i grafici hanno zoom con rotella o rettangolo, scorrimento, tooltip, legen
 
 La modalità LIVE legge i PLC via **Modbus TCP** e **OPC UA**, anche insieme nello stesso stabilimento. Mappa registri, nodi e certificati sono in [Comunicazione e PLC](docs/COMUNICAZIONE.md). Entrambi i protocolli sono stati provati contro server di test, non ancora contro PLC fisici. Altre sorgenti si aggiungono implementando `IDataProvider`.
 
+## Server e client
+
+Il programma funziona da solo su un PC, oppure come client di `IndustrialMonitorServer.exe`, che legge i PLC, conserva i dati e verifica gli utenti per tutti. Se il server non risponde, chi è già entrato da quel PC accede con la chiave conservata nel database locale. Installazione, ruoli e sicurezza: [Server, client e utenti](docs/SERVER_CLIENT.md).
+
+| Accesso | Utenti |
+|---|---|
+| ![Accesso](docs/images/accesso.png) | ![Utenti](docs/images/utenti.png) |
+
 ## Documentazione
 
 - [Architettura](docs/ARCHITETTURA.md): moduli, dipendenze, librerie, CMake, piano, rischi
 - [Guida all'uso](docs/GUIDA_UTENTE.md)
+- [Server, client e utenti](docs/SERVER_CLIENT.md)
 - [Comunicazione e PLC](docs/COMUNICAZIONE.md)
 - [Calcoli](docs/CALCOLI.md): OEE, MTTR, MTBF, casi limite
 - [Fasi di sviluppo e verifiche](docs/FASI.md)

@@ -6,18 +6,22 @@
 #include <memory>
 
 #include "charts/ChartEngine.h"
-#include "core/Application.h"
+#include "auth/Users.h"
+#include "core/PlantService.h"
 #include "ui/Shell.h"
 #include "ui/Widgets.h"
 
 namespace im::dashboard {
 
 struct UiContext {
-    Application& app;
+    PlantService& app;
     charts::FilterManager& filters;
     charts::ChartEngine& charts;
     std::function<void(ui::PageId)> navigate;
     std::function<void(const std::string& message, bool error)> notify;
+    std::function<void(const std::string& reason)> logout;
+    UserService* users = nullptr;  // nullo: accesso con chiave locale, utenti non modificabili
+    User user;                     // chi sta usando il programma
 };
 
 // Schermata a scorrimento verticale con disposizione ricalcolata a ogni ridimensionamento.
