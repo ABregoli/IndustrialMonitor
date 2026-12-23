@@ -1,6 +1,6 @@
 # Fasi di sviluppo e verifiche
 
-Ordine seguito: prima il nucleo senza interfaccia (fasi 1, 3, 4, 6, 7 e i motori di 8, 9, 10), poi componenti e grafici (2, 5), infine le schermate. In questo modo ogni schermata è nata su dati già verificati dai test.
+Le prime undici fasi sono quelle del piano iniziale, le altre sono state aggiunte su richiesta. Ordine seguito nelle prime: prima il nucleo senza interfaccia (fasi 1, 3, 4, 6, 7 e i motori di 8, 9, 10), poi componenti e grafici (2, 5), infine le schermate. In questo modo ogni schermata è nata su dati già verificati dai test.
 
 | Fase | Realizzato | Verifica |
 |---|---|---|
@@ -28,7 +28,7 @@ Totale: 177 test automatici, superati in Debug e Release.
 
 ## Misure
 
-PC di sviluppo, Release, 10 macchine, 30 giorni di storico:
+PC di sviluppo, Release, 10 macchine, 30 giorni di storico. Valori della versione 1.0:
 
 | Misura | Valore |
 |---|---|

@@ -35,7 +35,7 @@ Regole:
 
 ### Server e client
 
-La GUI conosce solo `PlantService` e `UserService`. `Application` li realizza nel processo; `RemotePlant` li realizza attraverso il server. Il server è la stessa `Application` senza GUI, pubblicata da `PlantServer`.
+La GUI conosce solo `PlantService`, `UserService` e `DashboardStore`. In locale li realizzano `Application`, `LocalUsers` e `LocalDashboards`; con il server li realizza tutti `RemotePlant`, e `LocalDashboards` ne conserva la copia per quando il server manca. Il server è la stessa `Application` senza GUI, pubblicata da `PlantServer`.
 
 ```mermaid
 flowchart LR
@@ -46,7 +46,7 @@ flowchart LR
   LOGIN -->|server assente| KEY[(client.db)]
 ```
 
-Un thread per client sul server, uno di rete sul client. Il protocollo è a richiesta e risposta: il client chiede lo stato una volta al secondo. `network/Wire.h` elenca i campi scambiati una sola volta, per lettura e scrittura.
+Un thread per client sul server, uno di rete sul client. Il protocollo è a richiesta e risposta: il client chiede lo stato una volta al secondo. `network/Wire.h` elenca i campi scambiati una sola volta, per lettura e scrittura; a ogni loro modifica aumenta `kProtocolVersion` e client e server di versioni diverse si rifiutano.
 
 ## 2. Moduli e dipendenze
 
@@ -74,7 +74,7 @@ flowchart TD
 |---|---|
 | `core` | tipi, tempo, configurazione, code, `Application` (composizione dei servizi) |
 | `oee` | formula OEE, perdite, calendario turni |
-| `machines`, `production`, `alarms` | transizioni di stato, conteggi, ciclo di vita e statistiche degli allarmi |
+| `machines`, `production`, `alarms` | transizioni di stato, conteggi, ciclo di vita degli allarmi, catene di causa e conseguenze (`AlarmManager`), statistiche sulle sole cause (`AlarmStatistics`) |
 | `database` | SQLite, migrazioni, query, scrittore |
 | `communication` | `IDataProvider`, servizio di acquisizione, Modbus TCP, OPC UA, EtherNet/IP, Schneider, Siemens S7, esplorazione delle variabili per la mappatura (`PlcExplorer`), unione di più sorgenti (`CompositeDataProvider`) |
 | `auth` | utenti, ruoli, chiavi derivate, blocco dopo errori ripetuti |
@@ -84,13 +84,15 @@ flowchart TD
 | `export` | PDF e CSV |
 | `charts` | `ChartEngine`, `BaseChart`, `LineChart`, `BarChart`, `PieChart`, `HeatmapChart`, `TimelineChart`, `Interaction` (ChartInteraction), `DataModel` (ChartDataModel), `FilterManager` (ChartFilterManager), `chart_export` (ChartExport) |
 | `ui` | tema, componenti (`CustomButton`, `CustomCard`, `CustomTable`, `CustomChart`, `CustomGauge`, `CustomSidebar`, `CustomHeader`, `StatusIndicator`, `AlarmIndicator`), barra filtri |
-| `dashboard` | schermate e finestra principale |
+| `dashboard` | schermate e finestra principale; `DashboardLayout` descrive i widget disponibili e la disposizione scelta dall'utente |
 
 `charts` non conosce macchine o allarmi: `Presenter` traduce i risultati in serie.
 
 ### Database
 
-Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTargets`, `ProductionRecords`, `OEERecords`, `MachineStates`, `AlarmEvents`. Le migrazioni in `database/migrations` sono incorporate nell'eseguibile e applicate in transazione. In `AlarmEvents` le colonne `cause_id` e `sequence` legano ogni conseguenza alla sua causa. La disposizione della Dashboard è nella colonna `dashboard` degli utenti. `OEERecords` è l'aggregato orario usato per i periodi oltre 3 giorni.
+Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTargets`, `ProductionRecords`, `OEERecords`, `MachineStates`, `AlarmEvents`. Le migrazioni in `database/migrations` sono incorporate nell'eseguibile e applicate in transazione. In `AlarmEvents` le colonne `cause_id` e `sequence` legano ogni conseguenza alla sua causa. `OEERecords` è l'aggregato orario usato per i periodi oltre 3 giorni.
+
+Gli utenti sono in un database a parte (`users.db`, o `client.db` sui client), con le chiavi derivate dalle password e, nella colonna `dashboard`, la disposizione dei widget.
 
 ## 3. Librerie
 
@@ -128,7 +130,7 @@ Tabelle: `ProductionLines`, `Machines`, `Shifts`, `Operators`, `ProductionTarget
 
 ## 5. Piano di implementazione
 
-Le undici fasi e l'ordine effettivamente seguito sono in [FASI.md](FASI.md).
+Le fasi e l'ordine effettivamente seguito sono in [FASI.md](FASI.md).
 
 ## 6. Rischi tecnici
 

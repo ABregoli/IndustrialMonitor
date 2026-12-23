@@ -63,6 +63,10 @@ Voci di `config/application.json`:
 | `bindAddress`, `maxClients` | solo server: interfaccia di ascolto e numero massimo di client |
 | `offlineDays` | solo client: giorni di validità della chiave locale dopo l'ultimo accesso al server |
 
+## Aggiornare
+
+Server e client devono avere la stessa versione: se il protocollo è diverso, l'accesso viene rifiutato con l'invito ad aggiornare il programma. Chiudere i client, aggiornare il server, poi i client. Configurazione, database, utenti e impronta del server restano gli stessi.
+
 ## Ruoli
 
 | Operazione | Operatore macchina | Manutentore | Amministratore |
@@ -80,6 +84,7 @@ Con il server, i permessi sono controllati dal server a ogni comando. Gli utenti
 
 - **All'accesso**: vale la chiave locale, creata sul PC all'ultimo accesso riuscito al server. Chi non è mai entrato da quel PC non può entrare. Se sul PC non c'è alcuna chiave, il programma propone di creare un amministratore locale.
 - **Dopo l'accesso con la chiave locale** il PC lavora da solo con la propria configurazione: legge direttamente i PLC se è in LIVE e scrive nel proprio database. Questi dati **non** vengono poi trasferiti al server. Per tornare al server: Esci e accedere di nuovo.
+- **Dashboard**: vale l'ultima disposizione ricevuta dal server. Le modifiche salvate senza server restano su quel PC e vengono sostituite al successivo accesso con il server.
 - **Durante l'uso**: il client avvisa, ritenta e riprende da solo la sessione. Se il server è stato riavviato chiede un nuovo accesso.
 - Se una password viene cambiata sul server o l'utente disattivato, la vecchia chiave locale resta valida senza rete fino alla scadenza, oppure fino al primo tentativo con il server collegato, che la cancella.
 

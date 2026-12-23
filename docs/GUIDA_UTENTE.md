@@ -48,9 +48,23 @@ Registro eventi: selezionare una riga "Non riconosciuto", premere Riconosci. L'a
 
 La colonna Ordine distingue il primo allarme di un fermo ("Causa") da quelli arrivati dopo sulla stessa macchina (2°, 3°, ...), elencati subito sotto come diagnostica. Il filtro "Solo cause" nasconde le conseguenze; un clic su Macchina raggruppa per macchina. Le statistiche della pagina Allarmi contano solo le cause: [regole](CALCOLI.md#allarmi).
 
+![Registro eventi](images/registro.png)
+
 ## Collegare le variabili di un PLC
 
 Pagina "Variabili PLC": [istruzioni](COMUNICAZIONE.md#mappare-le-variabili-dal-programma).
+
+## Impostazioni
+
+Modificabili da manutentori e amministratori; gli operatori macchina le consultano. Con il server valgono per tutti, tranne il collegamento, che riguarda il singolo PC.
+
+![Impostazioni](images/impostazioni.png)
+
+- **Modalità**: SIMULATION usa dati generati dal programma, LIVE legge i PLC. I due storici sono in database separati.
+- **Simulatore**: numero di macchine, scenario, velocità, allarmi, fermi e scarti. Gli scenari sono sei: produzione normale, condizioni ottimali, allarmi frequenti, velocità ridotta, crisi qualità, guasto sulla Linea A.
+- **Soglie**: percentuali da cui gli indicatori diventano verdi e gialli.
+- **Backup**: copia del database della modalità in uso, nella cartella `exports`. Con il server la copia resta sul server.
+- **Collegamento di questo PC**: autonomo o client di un [server](SERVER_CLIENT.md#collegare-un-client). Vale dal riavvio.
 
 ## Modificare macchine e stabilimento
 
@@ -70,7 +84,17 @@ Restano nei file di `config`: percorsi, log, tema, scenari del simulatore.
 
 ## Report
 
-Usano i filtri attivi e finiscono nella cartella `exports`. Da riga di comando:
+Usano i filtri attivi e finiscono nella cartella `exports`, in PDF o CSV:
+
+| Report | Contenuto |
+|---|---|
+| OEE per turno | indicatori e pezzi di ogni turno |
+| OEE giornaliero | gli stessi dati per giornata, confrontati con il target |
+| Allarmi | statistiche sulle cause e, per ogni macchina, registro con cause e conseguenze in ordine di arrivo |
+| Fermi | tempo perso per causa ed elenco dei fermi |
+| Comparativo | confronto fra macchine, linee e turni, con l'affidabilità di ogni macchina |
+
+Da riga di comando:
 
 ```powershell
 .\IndustrialMonitor.exe --reports C:\Report
@@ -98,7 +122,7 @@ crea tutti i report delle ultime 24 ore e termina. Su una postazione autonoma no
 | Server | solo sul PC che raccoglie i dati per gli altri, vedere [Server e client](SERVER_CLIENT.md#installare-il-server) |
 | Consenti i client nel firewall | insieme al server, se i client sono nella stessa rete |
 
-- **Aggiornare**: chiudere il programma ed eseguire il nuovo installatore. Configurazione, database e utenti restano com'erano.
+- **Aggiornare**: chiudere il programma ed eseguire il nuovo installatore. Configurazione, database e utenti restano com'erano. Con un server aggiornare insieme server e client; prima leggere le [novità](NOVITA.md).
 - **Rimuovere**: da Impostazioni di Windows, App. I dati restano in `C:\ProgramData\IndustrialMonitor` e si eliminano a mano se non servono più.
 - **Passare da una copia portatile**: installare, poi, prima del primo avvio, copiare `config` e `data` dalla vecchia cartella a `C:\ProgramData\IndustrialMonitor`.
 - Il programma installato usa gli stessi dati per tutti gli utenti Windows del PC, che possono quindi leggere e modificare quei file.
@@ -112,4 +136,4 @@ Con il programma installato, in `C:\ProgramData\IndustrialMonitor`. Con una copi
 - `logs`: log con rotazione
 - `exports`: report e backup
 
-Le modifiche fatte in Impostazioni vengono salvate in `application.json`. Le altre voci (macchine, turni, target, allarmi) si cambiano nei file e valgono dal riavvio. Un errore in questi file viene segnalato all'avvio con il nome del file.
+Le pagine Impostazioni, Stabilimento e Variabili PLC scrivono in questi file. Si possono anche modificare a mano, a programma chiuso. Un errore in questi file viene segnalato all'avvio con il nome del file.
